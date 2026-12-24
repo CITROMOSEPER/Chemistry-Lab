@@ -28,6 +28,10 @@ and nothing to install: plain scripts, so it opens straight from disk and can be
 - **64 examples**, those with measurements already done, from a titration to smelting copper; and set-ups as stickers.
 - **What it can't do** it leaves out: only the substances and reactions listed in `js/data.js`, no others are guessed. See [docs/data.md](docs/data.md) for the sources
   and the limits.
+- **Nova**, the AI that knows your scene (with your own key, Settings → AI): ask about the selected parts (Ask Nova in the
+  selection bar) or the whole scene (menu → Nova, Ctrl B). It sees the scene and its live values, explains, reviews, and builds
+  and changes things, as one undo step. You say what you want; the app itself works out where everything stands, dips or drips. What it wants to build is tried out
+  off the board first, and goes back to it when it would not work. Its chats are kept in the scene's file.
 - From Whiteboard and its siblings: gallery and stickers in a folder of yours, sync through your own Dropbox or Google Drive, share links and live
   boards, pictures and PDFs on the board, export to PNG, JPEG, WebP, BMP, SVG and PDF (every file opens again as the scene), paper sizes, groups, laser
   pointer, dark mode, touch and pen, fourteen languages.
@@ -50,6 +54,9 @@ file, and the app as an installable website. `python tests/run.py` checks the ch
 | `js/bench.js` | Measurements: the table, sweeps, the fitted line |
 | `js/examples.js`, `js/rows.js` | The examples, and their measurements (written by `python tests/rows.py`) |
 | `js/editor.js`, `js/app.js`, `js/graph.js` | The board, the app around it, the graph |
+| `js/nova.js` | Nova: the AI side panel, its chats, what it sees and the changes it makes (the same file in Physics Lab and Chemistry Lab) |
+| `js/novascene.js` | What Nova knows of this app: its guide, how scenes are described and built, and trying them out |
+| `js/ai.js`, `js/richtext.js` | From Circuit Lab: AI with your own key, and Nova's text with its maths |
 | `js/files.js`, `js/share.js` | Scene files (`.chemlb`, readable JSON) and share links |
 | `js/gallery.js`, `sync.js`, `p2p.js`, `live.js`, `picker.js`, `pdf.js`, `qr.js`, `io.js`, `lang.js` | From Whiteboard, Circuit Lab and Physics Lab |
 

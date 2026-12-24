@@ -38,6 +38,15 @@ in the same order). A new or changed text gets its translations in all thirteen 
 - An example with a `table` shows its measurements (`js/rows.js`) and gets a line of what comes of them (`res`).
 - Things can be changed and moved while it runs: `copyState` keeps what was not changed in itself (`stateKey`).
 
+## Nova
+
+- `js/nova.js` (the panel and chats are Circuit Lab's, the rest is shared) is the same file in Physics Lab and Chemistry Lab: change both. What differs is in
+  `js/novascene.js`. `js/ai.js` and `js/richtext.js` are Circuit Lab's.
+- `NOVA_GUIDE` in `js/novascene.js` tells Nova how the app is used: when a button, menu item, shortcut or window changes, change it there too.
+- What Nova wants to build is made on a copy of the scene (`novaTry`) and tried out (`NovaScene.tryOut`) before the board is touched. It says what stands on, in or over what; `NovaScene.put` finds the places. A new part needs its place there.
+- After a change to any of it, or to the parts, run `python tests/nova.py`: no AI and no key are needed.
+- The AI key stays in this browser (`localStorage`), never in scenes, files or links.
+
 ## Files
 
 Scenes are `.chemlb` files: readable JSON (see `js/files.js`). Whatever a file or a link holds is checked in `accept` (`js/app.js`) before it is used.

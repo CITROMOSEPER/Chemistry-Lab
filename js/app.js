@@ -86,6 +86,8 @@ class App {
     this.buildScope();
     this.buildSelBar();
     this.buildSheets();
+    this.buildNova();
+    this.initAi();
     this.bindKeys();
     this.bindDrop();
     this.applyPanels();
@@ -157,6 +159,8 @@ class App {
       out.images = {};
       for (const k of keys) { const im = this.images.get(k); if (im) out.images[k] = im.src; }
     }
+    const chats = this.novaAll ? this.novaChats : [];
+    if (chats.length) out.nova = { chats: chats.map((c) => ({ id: c.id, title: c.title, board: { created: c.board.created, title: c.board.title }, created: c.created, updated: c.updated, msgs: c.msgs })) };   // Nova's chats travel with the scene
     return out;
   }
 
@@ -173,6 +177,7 @@ class App {
     if (document.activeElement !== el) el.value = this.shownTitle();
     document.title = `${this.shownTitle()} – Chemistry Lab`;
     WB.sync?.renderCloud?.();
+    this.syncNovaBoard?.();
   }
 
   /**
@@ -190,6 +195,7 @@ class App {
     for (const c of comps) if (!c.name) c.name = this.nextName(c.type);
     if (doc) this.setDocState({ ...before, ...doc });
     else if (typeof data.title === 'string') this.title = data.title === 'Untitled' ? '' : data.title.slice(0, 80);
+    if (this.novaAll) this.loadNova(data);           // (after the title: its chats belong to this scene)
     this.editor.sel.clear();
     this.editor.placing = null;
     this.net = null;
@@ -857,6 +863,7 @@ class App {
     this.ACTIONS = {
       new: () => this.openSheets('new'),
       examples: () => this.openExamples(),
+      nova: () => this.toggleNova(),
       gallery: () => WB.gallery.open(),
       'save-gallery': () => this.saveDefault(),
       'save-to': () => this.saveAs(),
@@ -1146,6 +1153,18 @@ class App {
       el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px';
       if (el === insp) el.style.setProperty('--hx', edge === 'left' ? '-12px' : '12px');
     }
+    // Nova's panel: at the right, between what lies at the top and the bottom; the board makes room.
+    if (this.novaOpen) {
+      const nv = $('#nova'), w = Math.min(360, Math.max(260, innerWidth - 40)), narrow = innerWidth <= 640;
+      nv.style.width = (narrow ? innerWidth - 16 : w) + 'px';
+      nv.style.left = Math.round(narrow ? 8 : off.right - w) + 'px';
+      nv.style.top = Math.round(off.top) + 'px';
+      nv.style.height = Math.max(200, Math.round(off.bottom - off.top)) + 'px';
+      if (!narrow) { off.right -= w + GAP; sides.push({ el: nv, edge: 'right' }); }
+    }
+    // With Nova open, the selection bar centres in the room left of it.
+    if (this.novaOpen && innerWidth > 640) root.style.setProperty('--selbar-x', Math.round((U.l + off.right) / 2) + 'px');
+    else root.style.removeProperty('--selbar-x');
     // The graph: across the free width, above whatever lies at the bottom.
     this.scopeRoom = { U, off, sides, GAP };
     this.fitScopeSides();
@@ -1184,7 +1203,7 @@ class App {
     if (!bar.classList.contains('on') || this.selBelow === undefined) return;
     const hits = () => {
       const r = bar.getBoundingClientRect();
-      return ['#bar-file', '#bar-view', '#bar-sim', '#dock', ...(this.settings.inspector && !NARROW() ? ['#inspector'] : [])].some((s) => { const q = $(s).getBoundingClientRect(); return q.width && r.left < q.right + 8 && r.right > q.left - 8 && r.top < q.bottom && r.bottom > q.top; });
+      return ['#bar-file', '#bar-view', '#bar-sim', '#dock', '#nova', ...(this.settings.inspector && !NARROW() ? ['#inspector'] : [])].some((s) => { const q = $(s).getBoundingClientRect(); return q.width && r.left < q.right + 8 && r.right > q.left - 8 && r.top < q.bottom && r.bottom > q.top; });
     };
     bar.classList.remove('compact', 'wrap'); bar.style.left = bar.style.maxWidth = '';
     if (this.selRow !== null) {
@@ -1563,6 +1582,7 @@ class App {
     set('#sel-copy', 'copy', 'Copy', () => this.copy());
     set('#sel-duplicate', 'copy', 'Duplicate', () => this.duplicate());
     set('#sel-sticker', 'sticker', 'Save as sticker', () => this.saveSelectionAsSticker());
+    icon('#sel-ai', 'spark', () => { const { refs } = this.novaRefs(); this.openNova({ about: this.selectedItems().comps.map((c) => refs.get(c)) }); });
     $('#sel-delete').onclick = () => this.deleteSelection();
   }
   /** (Glassware stands upright: only a note can be turned.) */
@@ -1576,7 +1596,7 @@ class App {
     $('#sel-count').textContent = n === 1 ? (comps.length ? comps[0].name || TYPES[comps[0].type].name : '1 picture') : `${n} selected`;
     const still = !this.canTurn();
     $('#sel-rotate').hidden = $('#sel-rotl').hidden = $('#sel-flip').hidden = $('#sel-flipv').hidden = still;
-    $('#sel-sticker').hidden = !comps.length;
+    $('#sel-sticker').hidden = $('#sel-ai').hidden = !comps.length;
     $('#sel-group').hidden = this.selectedUnits() < 2;
     $('#sel-ungroup').hidden = !this.selectedGroups().size;
     if (n > 1 && this.selectedUnits() === 1) $('#sel-count').textContent = 'Group';
@@ -2551,12 +2571,94 @@ class App {
     for (const b of document.querySelectorAll('#lang-menu .mi')) b.setAttribute('aria-checked', String(b.dataset.lang === code));
     if (this.editor) { this.drawPaletteIcons?.(); this.editor.dirty = true; }
     if (this.scope) this.scope.dirty = true;
+    if (this.novaOpen) this.renderNova();                // (its welcome is translated as it is drawn)
   }
   openSettings() {
     const s = this.settings;
     this.setSeg('theme', s.theme); this.setSeg('canvas', s.canvas); this.setSeg('grid', s.gridStyle);
     $('#canvas-custom').hidden = s.canvas !== 'custom';
+    this.syncAi?.();
     this.openSheet('#settings');
+  }
+
+  /* Settings → AI (as in Whiteboard): provider, key, model (and the server for an OpenAI-compatible one).
+     js/ai.js keeps the key in this browser only. */
+  initAi() {
+    const ai = WB.ai, models = {};
+    const modelList = () => models[ai.get().provider];
+    const menu = $('#ai-model-menu'), input = $('#ai-model');
+    let at = 0;
+    const open = (filter) => {
+      const list = modelList() || [], cur = input.value.trim();
+      const q = (filter || '').toLowerCase(), shown = q && !list.includes(filter) ? list.filter((m) => m.toLowerCase().includes(q)) : list;
+      menu.textContent = '';
+      for (const m of shown) {
+        const b = document.createElement('button');
+        b.className = 'mi'; b.dataset.model = m; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(m === cur));
+        const t = document.createElement('span'); t.textContent = m; b.appendChild(t);
+        menu.appendChild(b);
+      }
+      if (!shown.length) return this.closeAiModels();
+      const r = input.getBoundingClientRect();
+      at = r.top;
+      menu.style.minWidth = menu.style.width = r.width + 'px';
+      menu.style.left = clamp(r.left, 8, Math.max(8, innerWidth - r.width - 8)) + 'px';
+      const below = innerHeight - r.bottom - 16, above = r.top - 16, room = below >= 180 || below >= above ? below : above;
+      menu.style.maxHeight = Math.max(120, Math.min(320, room)) + 'px';
+      menu.classList.add('open');
+      menu.style.top = (room === below ? r.bottom + 6 : r.top - 6 - menu.offsetHeight) + 'px';
+      input.setAttribute('aria-expanded', 'true');
+      menu.querySelector('.mi[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    };
+    this.closeAiModels = () => { if (menu.classList.contains('open')) { menu.classList.remove('open'); input.setAttribute('aria-expanded', 'false'); } };
+    const sync = this.syncAi = () => {
+      const c = ai.get(), p = c.provider, P = ai.PROVIDERS[p];
+      for (const b of document.querySelectorAll('#ai-provider [role="radio"]')) b.setAttribute('aria-checked', String(b.dataset.value === p));
+      $('#ai-key').value = c.keys[p] || '';
+      input.value = c.models[p] || '';
+      input.placeholder = P.model || 'model name';
+      $('#ai-base-row').hidden = p !== 'custom';
+      $('#ai-base').value = c.baseUrl;
+      const link = $('#ai-key-link');
+      if (P.keyUrl) link.href = P.keyUrl; else link.removeAttribute('href');
+      this.closeAiModels();
+    };
+    $('#ai-provider').addEventListener('click', (e) => { const b = e.target.closest('[data-value]'); if (b) { ai.set({ provider: b.dataset.value }); sync(); } });
+    for (const id of ['#ai-key', '#ai-model', '#ai-base']) $(id).addEventListener('keydown', (e) => e.stopPropagation(), true);
+    $('#ai-key').addEventListener('input', (e) => ai.setKey(ai.get().provider, e.target.value.trim()));
+    input.addEventListener('input', (e) => { ai.setModel(ai.get().provider, e.target.value.trim()); if (modelList()) open(e.target.value.trim()); });
+    input.addEventListener('focus', () => { if (modelList()) open(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' && menu.classList.contains('open')) { e.preventDefault(); menu.querySelector('.mi')?.focus(); }
+      else if (e.key === 'Escape' && menu.classList.contains('open')) { e.preventDefault(); this.closeAiModels(); }
+    });
+    menu.addEventListener('keydown', (e) => {
+      const items = [...menu.querySelectorAll('.mi')], i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = i + (e.key === 'ArrowDown' ? 1 : -1); if (j < 0) input.focus(); else items[j]?.focus(); }
+      else if (e.key === 'Escape') { e.stopPropagation(); this.closeAiModels(); input.focus(); }
+    });
+    menu.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-model]');
+      if (!b) return;
+      input.value = b.dataset.model; ai.setModel(ai.get().provider, b.dataset.model);
+      this.closeAiModels();
+    });
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#ai-model-menu, #ai-model, #ai-list')) this.closeAiModels(); }, true);
+    $('#ai-base').addEventListener('input', (e) => ai.set({ baseUrl: e.target.value.trim() }));
+    $('#ai-list').addEventListener('click', async () => {
+      if (menu.classList.contains('open')) return this.closeAiModels();
+      if (modelList()) return open();
+      const btn = $('#ai-list'), p = ai.get().provider;
+      btn.disabled = true; btn.textContent = '…';
+      try {
+        models[p] = await ai.listModels();
+        if (ai.get().provider === p) open();
+        if (!models[p].length) this.toast('0 models available');
+      } catch (e) { this.toast(`The provider said: ${e.message || e}`, null, null, 6000); }
+      finally { btn.disabled = false; btn.textContent = 'Show available'; }
+    });
+    $('#ai-forget').addEventListener('click', () => { ai.forget(); sync(); this.toast('API keys removed'); });
+    sync();
   }
 
   /* ================= keyboard (Whiteboard's keys, plus the scene's own) ================= */
@@ -2594,7 +2696,7 @@ class App {
         if (k === 'v' && !open) { clearTimeout(this.keyPasteT); this.keyPasteT = setTimeout(() => this.pasteAtMouse(), 80); return; }   // (the paste event, where there is one, decides: see 'paste')
         const act = e.shiftKey && 'milp'.includes(k) ? null : {
           z: e.shiftKey ? () => this.redo() : () => this.undo(), y: () => this.redo(), s: e.shiftKey ? () => this.saveAs() : () => this.saveDefault(), o: () => this.openFrom(),
-          g: this.ACTIONS.gallery, e: this.ACTIONS.export, m: this.ACTIONS.stickers, i: this.ACTIONS.import, l: this.ACTIONS.share, p: this.ACTIONS.settings,
+          g: this.ACTIONS.gallery, b: this.ACTIONS.nova, e: this.ACTIONS.export, m: this.ACTIONS.stickers, i: this.ACTIONS.import, l: this.ACTIONS.share, p: this.ACTIONS.settings,
           0: this.ACTIONS['zoom-100'], 1: this.ACTIONS['zoom-fit'], '=': this.ACTIONS['zoom-in'], '+': this.ACTIONS['zoom-in'], '-': this.ACTIONS['zoom-out'],
         }[k];
         if (act) { e.preventDefault(); if (!open || k === 's') { this.closeMenus(); act(); } }
@@ -3066,6 +3168,7 @@ function isDarkColor(c) {
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 128;
 }
 
+Object.defineProperties(App.prototype, Object.getOwnPropertyDescriptors(NovaMixin));
 window.app = new App();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
   navigator.serviceWorker.register('sw.js').catch(() => {});        // offline support (not while developing locally)

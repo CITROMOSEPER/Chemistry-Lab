@@ -51,7 +51,7 @@
   /* ---- State --------------------------------------------------------- */
   const FORMATS = ['hex', 'rgb', 'hsl'];
   let format = 'hex';
-  try { const s = localStorage.getItem('cl.pickerFormat'); if (FORMATS.includes(s)) format = s; } catch (e) {}
+  try { const s = localStorage.getItem('chl.pickerFormat'); if (FORMATS.includes(s)) format = s; } catch (e) {}
   let cur = null;                       // { anchor, onChange, onClose }
   let h = 0, s = 0, v = 0;              // hue is kept separately so greys do not lose it
   const hex = () => rgb2hex(...hsv2rgb(h, s, v));
@@ -117,7 +117,7 @@
   fields.addEventListener('focusin', (e) => { if (e.target.select) e.target.select(); });
   el.querySelector('#pk-swap').addEventListener('click', () => {
     format = FORMATS[(FORMATS.indexOf(format) + 1) % FORMATS.length];
-    try { localStorage.setItem('cl.pickerFormat', format); } catch (e) {}
+    try { localStorage.setItem('chl.pickerFormat', format); } catch (e) {}
     buildFields(); render();
   });
 

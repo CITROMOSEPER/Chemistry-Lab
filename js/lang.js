@@ -25,7 +25,7 @@
   let lang = 'en', map = null, pats = [], cache = new Map();
   /* Any language's translation -> its English (a text already translated is recognised as such). */
   /* Names, the same in every language: never taken for a translation (Portuguese "Nova" is "New"). */
-  const NAMES = new Set(['Chemistry Lab', 'Physics Lab', 'Circuit Lab', 'Whiteboard']);
+  const NAMES = new Set(['Nova', 'Chemistry Lab', 'Physics Lab', 'Circuit Lab', 'Whiteboard']);
   const rev = new Map();
   // (Nor an English text of the app that happens to be another language's word: "Form" is German for "Shape".)
   const own = new Set(D.keys);
