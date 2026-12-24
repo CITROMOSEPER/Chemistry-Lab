@@ -1,0 +1,10 @@
+__pycache__/
+.claude/*
+!.claude/skills/
+.env/
+.env
+*.local.json
+.DS_Store
+Thumbs.db
+Chemistry Lab gallery/
+Chemistry Lab stickers/

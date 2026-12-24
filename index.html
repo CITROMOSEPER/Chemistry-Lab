@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff">
+<title>Chemistry Lab</title>
+<meta name="description" content="A chemistry bench in your browser, with touch, pen or mouse: pour, heat, titrate, filter, distill and electrolyze real substances, and see their color, pH and temperature worked out. With graphs, measurements, a gallery and live sharing.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/wb.css">
+<link rel="stylesheet" href="css/style.css">
+<script>
+  // Resolve the theme and canvas colour before first paint so there is no light/dark flash (as in Whiteboard).
+  (function () {
+    var s = {}, t;
+    try { s = JSON.parse(localStorage.getItem('chemistrylab.settings')) || {}; } catch (e) {}
+    t = s.theme || 'system';
+    if (t === 'system' || t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+    var c = s.canvas === 'light' ? '#ffffff' : s.canvas === 'dark' ? '#1c1c1e' : s.canvas === 'custom' ? s.canvasCustom : '';
+    if (c) document.documentElement.style.setProperty('--canvas', c);
+  })();
+</script>
+<!-- Classic scripts (not modules) so the page also works when opened straight from disk. Order matters. -->
+<script defer src="js/util.js"></script>
+<script defer src="js/i18n.js"></script>
+<script defer src="js/lang-data.js"></script>
+<script defer src="js/lang.js"></script>
+<script defer src="js/data.js"></script>
+<script defer src="js/chem.js"></script>
+<script defer src="js/parts.js"></script>
+<script defer src="js/world.js"></script>
+<script defer src="js/files.js"></script>
+<script defer src="js/board.js"></script>
+<script defer src="js/editor.js"></script>
+<script defer src="js/graph.js"></script>
+<script defer src="js/icons.js"></script>
+<script defer src="js/examples.js"></script>
+<script defer src="js/rows.js"></script>
+<script defer src="js/bench.js"></script>
+<script defer src="js/store.js"></script>
+<script defer src="js/io.js"></script>
+<script defer src="js/pdf.js"></script>
+<script defer src="js/qr.js"></script>
+<script defer src="js/p2p.js"></script>
+<script defer src="js/share.js"></script>
+<script defer src="js/live.js"></script>
+<script defer src="js/gallery.js"></script>
+<script defer src="js/sync.js"></script>
+<script defer src="js/picker.js"></script>
+<script defer src="js/app.js"></script>
+</head>
+<body>
+
+<div id="laser" aria-hidden="true"></div>
+<main id="board">
+  <canvas id="canvas" aria-label="The board"></canvas>
+</main>
+
+<!-- Top left: menu and the scene's name -->
+<header class="glass bar" id="bar-file">
+  <button class="ibtn" id="btn-menu" aria-label="Menu" aria-haspopup="menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <button class="sync-cloud" id="sync-cloud" hidden></button>
+  <input id="doc-title" type="text" value="" aria-label="Scene name" spellcheck="false" autocomplete="off" maxlength="80">
+  <button class="live-pill" id="live-pill" hidden><i></i><span></span></button>
+</header>
+
+<!-- Top middle: running the simulation -->
+<div class="glass bar" id="bar-sim">
+  <button class="ibtn run" id="btn-run" aria-pressed="true"></button>
+  <button class="ibtn" id="btn-step" title="Single step (.)" aria-label="Single step"></button>
+  <button class="ibtn" id="btn-reset" title="Back to the start (0)" aria-label="Back to the start"></button>
+  <div class="fslider" id="speed" role="slider" tabindex="0" aria-label="Simulation speed" aria-valuemin="0" aria-valuemax="100"><div class="fslider-fill"></div><span class="fslider-icon" id="speed-icon"></span><output id="speed-label"></output></div>
+  <div class="clocks"><output id="clock" class="clock" title="Time in the scene">0.000 s</output><output id="real-speed" class="clock" title="How fast it really runs">—</output></div>
+  <span class="sep"></span>
+  <button class="ibtn" id="btn-bench" title="Measurements (E)" aria-label="Measurements"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17M9.5 9.5v10M12.5 13h5M12.5 16h3"/></svg></button>
+  <button class="ibtn" id="btn-scope" title="Graph (O)" aria-label="Graph" aria-pressed="false"></button>
+  <button class="ibtn" id="btn-inspector" title="Parameters (I)" aria-label="Parameters" aria-pressed="false"></button>
+</div>
+
+<!-- Top right: history and scale -->
+<div class="glass bar" id="bar-view">
+  <button class="ibtn" id="btn-undo" aria-label="Undo" title="Undo" data-keys="Ctrl+Z" disabled>
+    <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+  </button>
+  <button class="ibtn" id="btn-redo" aria-label="Redo" title="Redo" data-keys="Ctrl+Shift+Z" disabled>
+    <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+  </button>
+  <span class="sep" id="hlock-sep" hidden></span>
+  <button class="ibtn" id="btn-hlock" aria-label="Lock side to side" title="Lock side to side" aria-pressed="false" hidden>
+    <svg viewBox="0 0 24 24"><path d="M3 12h18M6.5 8.5 3 12l3.5 3.5M17.5 8.5 21 12l-3.5 3.5"/><path class="lock-bar" d="M8 4v16M16 4v16"/></svg>
+  </button>
+  <span class="sep"></span>
+  <button class="tbtn" id="btn-zoom" aria-label="Zoom" aria-haspopup="menu" aria-expanded="false">100%</button>
+</div>
+
+<!-- Left: the parameters of what is selected, or of the scene -->
+<aside class="glass" id="inspector" aria-label="Parameters">
+  <div id="insp"></div>
+</aside>
+
+<!-- Bottom: tools and parts -->
+<nav class="glass" id="dock">
+  <div class="dock-tools" id="dock-tools">
+  <button class="ibtn tool" data-tool="select" aria-label="Select" title="Select (V)" aria-pressed="true">
+    <svg viewBox="0 0 24 24"><path d="M3 11 22 2l-9 19-2-8-8-2z"/></svg>
+  </button>
+  <button class="ibtn tool" data-tool="hand" aria-label="Move" title="Move (H / Space)" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+  </button>
+  <button class="ibtn" id="btn-text" data-place="text" aria-label="Text" title="Text (T)">
+    <svg viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
+  </button>
+  <button class="ibtn" id="btn-sticker" aria-label="Add sticker" title="Add sticker (S)" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9.5L21 14.5V5a2 2 0 0 0-2-2z"/><path d="M14.5 21v-4.5a2 2 0 0 1 2-2H21"/><path d="M8.5 9.5h.01M14.5 9.5h.01"/><path d="M8.5 13.5c1.8 1.6 4.2 1.6 6 0"/></svg>
+  </button>
+  <button class="ibtn tool" data-tool="laser" aria-label="Laser pointer" title="Laser pointer (L)" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+  </button>
+  <button class="ibtn" id="btn-search" aria-label="Find a part" title="Find a part (/)" aria-haspopup="menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+  </button>
+  </div>
+  <span class="sep dock-sep"></span>
+  <div id="parts" role="toolbar" aria-label="Parts"></div>
+</nav>
+
+<!-- Finding a part (opens above the dock) -->
+<div class="glass menu" id="search-menu" role="dialog" aria-label="Find a part">
+  <input class="field" id="search" type="search" placeholder="Find a part" autocomplete="off" spellcheck="false">
+  <div id="search-results"></div>
+</div>
+
+<!-- Selection bar -->
+<div class="glass" id="sel-bar" role="status">
+  <span id="sel-count"></span>
+  <button class="sel-btn icon" id="sel-rotl" title="Rotate left (Shift R)" aria-label="Rotate left"></button>
+  <button class="sel-btn icon" id="sel-rotate" title="Rotate right (R)" aria-label="Rotate right"></button>
+  <button class="sel-btn icon" id="sel-flip" title="Mirror left to right (M)" aria-label="Mirror left to right"></button>
+  <button class="sel-btn icon" id="sel-flipv" title="Mirror upside down (Shift M)" aria-label="Mirror upside down"></button>
+  <button class="sel-btn" id="sel-group" title="Group (G)"></button>
+  <button class="sel-btn" id="sel-ungroup" title="Ungroup (Shift G)"></button>
+  <button class="sel-btn" id="sel-copy" title="Copy (Ctrl C)"></button>
+  <button class="sel-btn" id="sel-duplicate" title="Duplicate (Ctrl D)"></button>
+  <button class="sel-btn" id="sel-sticker" title="Save as sticker"></button>
+  <button id="sel-delete">Delete</button>
+</div>
+
+
+<!-- The graph -->
+<section id="scope" class="glass" aria-label="Graph">
+  <div class="grab" id="scope-grab" title="Drag to resize"><i></i></div>
+  <div class="scope-head">
+    <div class="stitle">Graph</div>
+    <div id="scope-traces" class="chips"></div>
+    <div class="flex"></div>
+    <button class="dd" id="scope-tdiv" title="Time per division" aria-haspopup="listbox"></button>
+    <button class="ibtn sm" id="scope-split" title="Separate bands — each trace in a band of its own" aria-pressed="false"></button>
+    <button class="ibtn sm" id="scope-freeze" title="Freeze display"></button>
+    <button class="ibtn sm" id="scope-clear" title="Clear"></button>
+    <button class="ibtn sm" id="scope-close" title="Close"></button>
+  </div>
+  <canvas id="scope-canvas"></canvas>
+</section>
+
+<div id="banner" class="banner glass" role="alert" hidden></div>
+<div class="glass menu" id="err-menu" role="menu"></div>
+
+<!-- data-squeeze: where the menu doesn't fit the screen, items go in this order (lowest first), as in Whiteboard. -->
+<div class="glass menu" id="menu" role="menu">
+  <button class="mi" role="menuitem" data-act="new"><span>New scene…</span><kbd>⇧ N</kbd></button>
+  <button class="mi" role="menuitem" data-act="examples" data-squeeze="9"><span>Examples…</span></button>
+  <hr>
+  <button class="mi" role="menuitem" data-act="gallery" data-squeeze="10"><span>Gallery</span><kbd>Ctrl G</kbd></button>
+  <button class="mi" role="menuitem" data-act="save-gallery" id="mi-save-gallery"><span>Save to gallery</span><kbd>Ctrl S</kbd></button>
+  <button class="mi" role="menuitem" data-act="save-to" data-squeeze="5"><span>Save as…</span><kbd>Ctrl ⇧ S</kbd></button>
+  <button class="mi" role="menuitem" data-act="open" data-squeeze="6"><span>Open from…</span><kbd>Ctrl O</kbd></button>
+  <hr>
+  <button class="mi" role="menuitem" data-act="stickers" data-squeeze="4"><span>Stickers…</span><kbd>Ctrl M</kbd></button>
+  <hr>
+  <button class="mi" role="menuitem" data-act="copy" data-squeeze="1"><span>Copy</span><kbd>Ctrl C</kbd></button>
+  <button class="mi" role="menuitem" data-act="paste" data-squeeze="1"><span>Paste</span><kbd>Ctrl V</kbd></button>
+  <hr>
+  <button class="mi" role="menuitem" data-act="export" data-squeeze="8"><span>Export…</span><kbd>Ctrl E</kbd></button>
+  <button class="mi" role="menuitem" data-act="import" data-squeeze="3"><span>Import…</span><kbd>Ctrl I</kbd></button>
+  <hr>
+  <button class="mi" role="menuitem" data-act="share" data-squeeze="7"><span>Share link…</span><kbd>Ctrl L</kbd></button>
+  <button class="mi" role="menuitem" data-act="open-link" data-squeeze="2"><span>Open share link…</span><kbd>⇧ L</kbd></button>
+  <hr>
+  <button class="mi" role="menuitem" data-act="settings"><span>Settings…</span><kbd>Ctrl P</kbd></button>
+</div>
+
+<div class="glass menu" id="zoom-menu" role="menu">
+  <button class="mi" role="menuitem" data-act="zoom-in"><span>Zoom in</span><kbd>Ctrl +</kbd></button>
+  <button class="mi" role="menuitem" data-act="zoom-out"><span>Zoom out</span><kbd>Ctrl −</kbd></button>
+  <button class="mi" role="menuitem" data-act="zoom-100"><span>Actual size</span><kbd>Ctrl 0</kbd></button>
+  <button class="mi" role="menuitem" data-act="zoom-fit"><span>Fit to content</span><kbd>Ctrl 1</kbd></button>
+  <hr>
+  <button class="mi" role="menuitemcheckbox" data-act="zoom-lock" aria-checked="false"><span>Lock zoom</span><i class="tick"></i></button>
+</div>
+
+<!-- Who is on a live scene (the Live badge by the name opens it, as in Whiteboard): tap your own name to set it -->
+<div class="glass menu" id="people-menu" role="dialog" aria-labelledby="people-title">
+  <p id="people-title">On this scene</p>
+  <ul id="people-list"></ul>
+  <hr>
+  <button class="mi" id="people-share"><span>Share link…</span></button>
+</div>
+
+<!-- The interface's language (Settings), each named in itself and in English -->
+<div class="glass menu" id="lang-menu" role="menu" data-l10n="off"></div>
+
+
+<!-- A choice from a list (the app's own dropdowns: filled in by js/app.js) -->
+<div class="glass menu" id="pick-menu" role="listbox"></div>
+
+<!-- A context menu (a part's or the board's): filled in by js/app.js -->
+<div class="glass menu" id="ctx-menu" role="menu"></div>
+
+<!-- Settings -->
+<div class="scrim" id="settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="pill-btn" data-close>Done</button>
+    </div>
+
+    <h3>Appearance</h3>
+    <div class="group">
+      <div class="row col">
+        <span id="lbl-theme">Theme</span>
+        <div class="seg" data-seg="theme" role="radiogroup" aria-labelledby="lbl-theme">
+          <button role="radio" data-value="light">Light</button>
+          <button role="radio" data-value="dark">Dark</button>
+          <button role="radio" data-value="system">System</button>
+        </div>
+      </div>
+      <div class="row col">
+        <span id="lbl-canvas">Canvas color</span>
+        <div class="seg" data-seg="canvas" role="radiogroup" aria-labelledby="lbl-canvas">
+          <button role="radio" data-value="light">Light</button>
+          <button role="radio" data-value="dark">Dark</button>
+          <button role="radio" data-value="theme">Theme</button>
+          <button role="radio" data-value="custom">Custom</button>
+        </div>
+        <div class="color-row" id="canvas-custom" hidden>
+          <span id="lbl-cc">Custom color</span>
+          <button class="color-well" id="canvas-color" aria-labelledby="lbl-cc" aria-haspopup="dialog"></button>
+        </div>
+      </div>
+    </div>
+
+    <h3>Canvas</h3>
+    <div class="group">
+      <div class="seg" data-seg="grid" role="radiogroup">
+        <button role="radio" data-value="none">Plain</button>
+        <button role="radio" data-value="dots">Dots</button>
+        <button role="radio" data-value="lines">Grid</button>
+      </div>
+    </div>
+
+    <h3 id="lang-title" data-l10n="off">Language</h3>
+    <div class="group" data-l10n="off">
+      <div class="row">
+        <span id="lbl-lang">Language</span>
+        <button class="pill-btn quiet" id="lang-btn" aria-haspopup="menu" aria-labelledby="lbl-lang lang-btn">English</button>
+      </div>
+    </div>
+
+    <h3>Scene</h3>
+    <div class="group" id="set-display"></div>
+    <h3>Sync</h3>
+    <div class="group" id="sync-group">
+      <div class="row col">
+        <p id="sync-status"></p>
+        <div class="sync-btns" id="sync-btns"></div>
+        <p class="note" id="sync-note"></p>
+      </div>
+    </div>
+
+    <h3>Live boards</h3>
+    <div class="group">
+      <div class="row col">
+        <label for="nick">Your name, shown to the others</label>
+        <input class="field" id="nick" type="text" maxlength="24" spellcheck="false" autocomplete="off" placeholder="Your name">
+      </div>
+      <div class="row col">
+        <label for="turn-url">TURN server (optional)</label>
+        <input class="field" id="turn-url" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="turn:turn.example.com:3478">
+      </div>
+      <div class="row col">
+        <label for="turn-user">TURN username</label>
+        <input class="field" id="turn-user" type="text" spellcheck="false" autocomplete="off" autocapitalize="off">
+      </div>
+      <div class="row col">
+        <label for="turn-pass">TURN password</label>
+        <input class="field masked" id="turn-pass" type="text" data-1p-ignore data-form-type="other" spellcheck="false" autocomplete="off" autocapitalize="off" data-lpignore="true">
+        <p class="note">Only needed on networks that block direct connections (some schools, universities and mobile networks). Use your own TURN server; it is only used for live boards and stays on this device.</p>
+      </div>
+    </div>
+
+    <!-- Credits and version. VERSION RULE (see CLAUDE.md): YYYY.MM.DD.NN, NN = that day's release count. -->
+    <footer class="credits">
+      <p>Nemes Dániel © 2026-now</p>
+      <p id="app-version">version: 2026.12.24.01.</p>
+      <p class="credit-links"><a href="https://citromoseper.github.io/Chemistry-Lab-site/" target="_blank" rel="noopener">Website</a> · <a href="https://citromoseper.github.io/Chemistry-Lab-site/privacy/" target="_blank" rel="noopener">Privacy</a> · <a href="https://github.com/CITROMOSEPER/Chemistry-Lab" target="_blank" rel="noopener">GitHub</a> · <a href="#" id="invite-link">Invite others</a> · <a href="#" id="apps-link">Other apps</a></p>
+    </footer>
+  </div>
+</div>
+
+<!-- Invite others (Whiteboard's): a big QR code of the app's address, to scan from another phone -->
+<div class="scrim" id="invite" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="invite-title">Invite others</h2>
+      <button class="pill-btn" data-close>Done</button>
+    </div>
+    <p class="note invite-note">Scan it with a phone camera to open Chemistry Lab. It’s free, and works in any browser.</p>
+    <div class="invite-qr" id="invite-qr" role="img" aria-label="QR"></div>
+    <p class="invite-url"><a id="invite-url" target="_blank" rel="noopener"></a></p>
+    <button class="primary" id="invite-copy">Copy link</button>
+  </div>
+</div>
+
+<!-- Other apps: the author's other apps, each opens in a new tab -->
+<div class="scrim" id="apps" role="dialog" aria-modal="true" aria-labelledby="apps-title">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="apps-title">Other apps</h2>
+      <button class="pill-btn" data-close>Done</button>
+    </div>
+    <p class="note apps-note">Free, and they work in any browser.</p>
+    <div class="group apps">
+      <a class="row app" href="https://citromoseper.github.io/Whiteboard/" target="_blank" rel="noopener">
+        <svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><defs><pattern id="app-wb-dots" width="64" height="64" patternUnits="userSpaceOnUse"><circle cx="32" cy="32" r="4" fill="#fff" fill-opacity="0.16"/></pattern></defs><rect width="512" height="512" fill="#1a6bff"/><rect width="512" height="512" fill="url(#app-wb-dots)"/><path d="M118 190 C136 290 156 352 184 352 C214 352 230 246 256 246 C282 246 298 352 328 352 C356 352 376 290 394 190" fill="none" stroke="#fff" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><circle cx="394" cy="190" r="32" fill="#ff9500"/></svg>
+        <span class="app-text"><b data-l10n="off">Whiteboard</b><small>Draw, write and think together: an endless board, PDFs, live sharing and an AI study buddy.</small></span>
+        <svg class="app-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </a>
+      <a class="row app" href="https://citromoseper.github.io/Circuit-Lab/" target="_blank" rel="noopener">
+        <svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="#14a04c"/><rect width="512" height="512" fill="url(#app-wb-dots)"/><path d="M80 256 H144 L168 200 L208 312 L248 200 L288 312 L328 200 L352 256 H432" fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><circle cx="398" cy="256" r="31" fill="#ff9500"/></svg>
+        <span class="app-text"><b data-l10n="off">Circuit Lab</b><small>Build and simulate electronic circuits, with Arduino boards, an FPGA and bench instruments.</small></span>
+        <svg class="app-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </a>
+      <a class="row app" href="https://citromoseper.github.io/Physics-Lab/" target="_blank" rel="noopener">
+        <svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="#7a3ff2"/><rect width="512" height="512" fill="url(#app-wb-dots)"/><path d="M104 372 L176 196 L376 148 L408 372" fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><g fill="#7a3ff2" stroke="#fff" stroke-width="24"><circle cx="104" cy="372" r="30"/><circle cx="408" cy="372" r="30"/><circle cx="376" cy="148" r="30"/></g><circle cx="176" cy="196" r="40" fill="#ff9500"/></svg>
+        <span class="app-text"><b data-l10n="off">Physics Lab</b><small>Build mechanisms and watch them move, pour water and sand, or set up an optical bench.</small></span>
+        <svg class="app-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Gallery (and the sticker gallery: the same window, js/gallery.js) -->
+<div class="scrim" id="gallery" role="dialog" aria-modal="true" aria-labelledby="gallery-title">
+  <div class="sheet wide">
+    <div class="sheet-head">
+      <div class="g-title">
+        <button class="ibtn" id="g-back" aria-label="Back" disabled><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+        <h2 id="gallery-title">Gallery</h2>
+      </div>
+      <div class="g-head-actions">
+        <button class="pill-btn quiet" id="g-new-board">New board</button>
+        <button class="pill-btn quiet" id="g-new">New folder</button>
+        <button class="pill-btn" data-close>Done</button>
+      </div>
+    </div>
+    <nav id="g-crumbs"></nav>
+    <div id="g-msg" hidden></div>
+    <div id="g-grid"></div>
+    <div id="g-bar" hidden></div>
+    <div id="g-foot"></div>
+  </div>
+</div>
+<div class="glass menu" id="g-menu" role="menu"></div>
+<div class="glass" id="g-ghost" aria-hidden="true"></div>
+
+<!-- Examples (laid out like the gallery) -->
+<div class="scrim" id="examples" role="dialog" aria-modal="true" aria-labelledby="examples-title">
+  <div class="sheet wide">
+    <div class="sheet-head">
+      <div class="g-title"><h2 id="examples-title">Examples</h2></div>
+      <div class="g-head-actions"><button class="pill-btn" data-close>Done</button></div>
+    </div>
+    <div id="ex-grid" class="g-grid"></div>
+  </div>
+</div>
+
+<!-- Measurements on an optics scene (js/bench.js) -->
+<div class="scrim" id="bench" role="dialog" aria-modal="true" aria-labelledby="bn-title">
+  <div class="sheet wide">
+    <div class="sheet-head">
+      <div class="g-title"><h2 id="bn-title">Measurements</h2></div>
+      <div class="g-head-actions"><button class="pill-btn quiet" id="bn-csv">Save as CSV</button><button class="pill-btn" data-close>Done</button></div>
+    </div>
+    <div id="bn-body">
+      <div id="bn-left">
+        <div class="bn-row"><span id="bn-pick"></span><button class="pill-btn" id="bn-add">Write down now</button><button class="pill-btn quiet" id="bn-clear">Clear</button></div>
+        <p class="note" id="bn-empty">Choose what to write down: a value you set, and one an instrument shows. Then change the first and write down again, or let it go through a whole range by itself.</p>
+        <div id="bn-table"></div>
+        <div id="bn-how-box" hidden><h3>How to measure it</h3><div class="group" id="bn-how"></div></div>
+      </div>
+      <div id="bn-right">
+        <canvas id="bn-canvas" aria-label="Measurements"></canvas>
+        <div id="bn-res-box" hidden><h3>What comes of it</h3><div class="group"><p id="bn-res" data-l10n="off"></p></div></div>
+        <div class="group"><div class="row"><span>Straight line through them</span><button class="switch" role="switch" id="bn-fit"></button></div><div class="readouts" id="bn-fits"></div></div>
+        <div id="bn-autos"><h3>While it runs</h3>
+          <div class="group"><div class="row"><span>Write down by itself</span><button class="switch" role="switch" id="bn-auto-on" aria-label="Write down by itself"></button></div><div id="bn-auto"></div></div>
+          <button class="pill-btn wide" id="bn-again">Measure again</button></div>
+        <div id="bn-sweeps"><h3>A whole range by itself</h3><div class="group" id="bn-sweep"></div><button class="primary" id="bn-go">Measure them all</button><p class="note" id="bn-note" data-l10n="off"></p></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Export -->
+<div class="scrim" id="export" role="dialog" aria-modal="true" aria-labelledby="export-title">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="export-title">Export</h2>
+      <button class="pill-btn quiet" data-close>Cancel</button>
+    </div>
+    <h3>Format</h3>
+    <div class="group">
+      <div class="seg" data-seg="format" role="radiogroup">
+        <button role="radio" data-value="png">PNG</button>
+        <button role="radio" data-value="jpeg">JPEG</button>
+        <button role="radio" data-value="webp">WebP</button>
+        <button role="radio" data-value="bmp">BMP</button>
+        <button role="radio" data-value="svg">SVG</button>
+        <button role="radio" data-value="pdf">PDF</button>
+        <button role="radio" data-value="csv">CSV</button>
+      </div>
+      <p class="note" id="format-note"></p>
+    </div>
+    <div id="picture-block">
+    <h3>What</h3>
+    <div class="group">
+      <div class="seg" data-seg="area" role="radiogroup">
+        <button role="radio" data-value="scene">Scene</button>
+        <button role="radio" data-value="page">Sheet</button>
+        <button role="radio" data-value="view">On screen</button>
+        <button role="radio" data-value="selection">Selection</button>
+      </div>
+    </div>
+    <h3>Look</h3>
+    <div class="group">
+      <div class="seg" data-seg="style" role="radiogroup">
+        <button role="radio" data-value="live">In color</button>
+        <button role="radio" data-value="print">Black and white</button>
+      </div>
+    </div>
+    <div id="scale-block">
+      <h3>Resolution</h3>
+      <div class="group">
+        <div class="seg" data-seg="scale" role="radiogroup">
+          <button role="radio" data-value="1">1×</button>
+          <button role="radio" data-value="2">2×</button>
+          <button role="radio" data-value="4">4×</button>
+        </div>
+      </div>
+    </div>
+    <h3>Background</h3>
+    <div class="group">
+      <div class="seg" data-seg="bg" role="radiogroup">
+        <button role="radio" data-value="light">Light</button>
+        <button role="radio" data-value="dark">Dark</button>
+        <button role="radio" data-value="board">Board</button>
+        <button role="radio" data-value="none">Transparent</button>
+      </div>
+    </div>
+    <h3>Include</h3>
+    <div class="group">
+      <div class="row"><span>Grid</span><button class="switch" role="switch" data-xswitch="grid"></button></div>
+      <div class="row"><span>Pictures</span><button class="switch" role="switch" data-xswitch="pictures"></button></div>
+      <div class="row"><div><span>The scene itself</span><p class="note">Every exported file opens again in Chemistry Lab as the editable scene.</p></div><button class="switch" role="switch" data-xswitch="embed"></button></div>
+    </div>
+    </div>
+    <p class="note" id="exp-size"></p>
+    <button class="primary" id="btn-export">Export</button>
+  </div>
+</div>
+
+<!-- New sheet: a board of a fixed paper size -->
+<div class="scrim" id="sheets" role="dialog" aria-modal="true" aria-labelledby="sheets-title">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="sheets-title">New sheet</h2>
+      <button class="pill-btn quiet" data-close>Cancel</button>
+    </div>
+    <p class="note" id="sheets-note">A board with a fixed paper size. Exports can keep only what is on the sheet.</p>
+    <div id="sheet-inf-block">
+      <h3>No edges</h3>
+      <div class="group">
+        <div class="row">
+          <div><span>Infinite board</span><p class="note">Pan and zoom as far as you like.</p></div>
+          <button class="pill-btn" id="sheet-infinite">Use</button>
+        </div>
+      </div>
+    </div>
+    <h3>Orientation</h3>
+    <div class="group">
+      <div class="seg" data-seg="orient" role="radiogroup">
+        <button role="radio" data-value="portrait">Portrait</button>
+        <button role="radio" data-value="landscape">Landscape</button>
+      </div>
+    </div>
+    <div class="group">
+      <div class="row">
+        <div><span id="lbl-offpage">Drawing off the sheet</span><p class="note">Parts may lie beyond the paper’s edge.</p></div>
+        <button class="switch" role="switch" id="sheet-off" aria-labelledby="lbl-offpage"></button>
+      </div>
+    </div>
+    <div id="sz-list"></div>
+  </div>
+</div>
+
+<!-- Share link -->
+<div class="scrim" id="share" role="dialog" aria-modal="true" aria-labelledby="share-title">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="share-title">Share link</h2>
+      <button class="pill-btn" data-close>Done</button>
+    </div>
+    <p class="note">Anyone with this link gets a copy of the scene, and while the scene is open here, they edit it live with you. The copy travels inside the link; live changes go straight between your browsers. Nothing is uploaded or stored anywhere.</p>
+    <div class="group" id="live-box" hidden>
+      <div class="row">
+        <div><span class="live-dot"></span><span id="live-state"></span><p class="note">Others can edit while this scene is open here, and each person’s pointer shows in their own colour. When everyone has closed it, each keeps their own copy.</p></div>
+        <button class="pill-btn quiet" id="live-stop">Stop</button>
+      </div>
+      <div class="live-join">
+        <div class="live-qr" id="live-qr" role="img" aria-label="QR"></div>
+        <div class="live-join-text">
+          <output id="live-code"></output>
+          <p class="note" id="live-qr-note">Scan with a phone camera to join, or type this code into “Open share link” on another device.</p>
+        </div>
+      </div>
+    </div>
+    <h3>Link</h3>
+    <div class="group">
+      <input id="share-link" type="text" readonly spellcheck="false" autocomplete="off" aria-label="Link">
+      <p class="note" id="share-stats"></p>
+    </div>
+    <ul id="share-warn" hidden></ul>
+    <div class="share-actions">
+      <button class="primary" id="share-copy">Copy link</button>
+      <button class="primary quiet" id="share-send" hidden>Share…</button>
+    </div>
+  </div>
+</div>
+
+<!-- Open share link -->
+<div class="scrim" id="open-link" role="dialog" aria-modal="true" aria-labelledby="open-link-title">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="open-link-title">Open share link</h2>
+      <button class="pill-btn quiet" data-close>Cancel</button>
+    </div>
+    <p class="note">Paste a link someone shared with you, or type the code of a live board (like K7QM-4XHC) to join it.</p>
+    <h3>Link</h3>
+    <div class="group">
+      <input id="open-link-input" type="url" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="url" aria-label="Link" placeholder="https://…  ·  K7QM-4XHC">
+    </div>
+    <button class="primary" id="open-link-go">Open</button>
+  </div>
+</div>
+
+<!-- A question -->
+<div class="scrim" id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-text">
+  <div class="sheet">
+    <p id="confirm-text"></p>
+    <input class="field" id="confirm-input" type="text" hidden spellcheck="false" autocomplete="off">
+    <div class="confirm-actions">
+      <button class="pill-btn quiet" id="confirm-alt" hidden></button>
+      <button class="pill-btn quiet" data-close>Cancel</button>
+      <button class="pill-btn" id="confirm-ok"></button>
+    </div>
+  </div>
+</div>
+
+<div class="glass" id="toast" role="status" aria-live="polite"><span id="toast-text"></span><button id="toast-action" hidden></button></div>
+<div id="drop-zone" aria-hidden="true"><div>Drop scenes, pictures or PDFs</div></div>
+<input type="file" id="file-input" accept=".chemlb,.json,application/json,.png,.svg,.pdf,image/png,image/svg+xml,application/pdf" hidden>
+<input type="file" id="import-input" accept=".chemlb,.json,application/json,image/*,.png,.jpg,.jpeg,.webp,.bmp,.gif,.svg,.pdf,application/pdf" multiple hidden>
+<input type="file" id="addboards-input" accept=".chemlb,.json,application/json" multiple hidden>
+<input type="file" id="restore-input" accept=".chemlbgallery,.chemlbstickers,.chemlbparts,.json,application/json" hidden>
+<input type="file" id="code-input" accept=".ino,.h,.hpp,.cpp,.c,.hex,text/plain" multiple hidden>
+<input type="file" id="part-input" accept=".chemlbpart,.md,text/markdown,text/plain" hidden>
+<input type="file" id="pe-ai-input" accept="application/pdf,.pdf,image/*,.png,.jpg,.jpeg,.webp,.txt,text/plain" hidden>
+</body>
+</html>

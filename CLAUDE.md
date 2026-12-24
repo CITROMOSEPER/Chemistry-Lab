@@ -1,0 +1,48 @@
+# Chemistry Lab
+
+## Version stamp (bump it with every release)
+
+The version is shown at the bottom of the Settings window, in `index.html`:
+
+```html
+<p id="app-version">version: 2026.12.24.01.</p>
+```
+
+Keep the text exactly in that shape: `version: YYYY.MM.DD.NN.` (lowercase "version:", one space, trailing dot): the date of the release, and that day's release
+count, two digits, from `01`. Bump it every time changes are pushed to GitHub (each push to `main` is a release, since GitHub Pages deploys it): the same date as
+today, add 1 to `NN`; an earlier date, today's date and `01`. In the same commit, raise the number in `sw.js`'s `CACHE` (`chemistrylab-vN`) and run
+`python build.py`. A new script file also goes into `sw.js`'s `CORE` list. The line above the version reads "Nemes Dániel © 2026-now", literally. Don't change it.
+
+## One look with Whiteboard, Circuit Lab and Physics Lab
+
+Chemistry Lab is their sibling and must look and behave like them.
+- `css/wb.css` is Whiteboard's own stylesheet: refresh it from there instead of editing it. Own styles go in `css/style.css`, with the same tokens and squircle corners.
+- `js/gallery.js`, `sync.js`, `p2p.js`, `qr.js`, `pdf.js`, `picker.js`, `io.js`, `live.js` and `lang.js` came from Physics Lab with few changes. A bug found in one is
+  probably in all of them.
+- New windows, menus and controls reuse the existing markup and classes.
+
+## Languages
+
+The interface is written in English (US spelling); `js/lang.js` translates what the page shows, by the English text, using `js/lang-data.js` (`keys`, and one array per language
+in the same order). A new or changed text gets its translations in all thirteen languages there. An example's note is translated line by line; lines with only an equation need none.
+
+## Chemistry
+
+- `js/data.js` holds the numbers, `js/chem.js` the laws, `js/world.js` the bench. A new substance, complex or solid goes into `data.js`, on the shelf (`SHELF`) if it can be chosen, and gets
+  a line in `docs/data.md` if its source is another one than those there. `python tests/run.py chem` checks that every equation is balanced.
+- What reacts is only what is listed. Never make up a reaction or a constant: leave it out.
+- Not on the shelf, and no reaction for: explosives, chemical weapons, ways to make poisonous gases, drugs.
+- A mix counts components (`COMP`); what they make at once (`SPEC`) is solved, never stored. Mass is kept because every formation is balanced; heat, because temperature follows from the heats of
+  formation (`warm`). Change what is in a mix only inside `warm`, `pour`, `part` or before `solve`.
+- After a change to the chemistry, the bench or an example: `python tests/run.py`, and `python tests/rows.py` (the examples' measurements, `--check` only compares).
+- An example with a `table` shows its measurements (`js/rows.js`) and gets a line of what comes of them (`res`).
+- Things can be changed and moved while it runs: `copyState` keeps what was not changed in itself (`stateKey`).
+
+## Files
+
+Scenes are `.chemlb` files: readable JSON (see `js/files.js`). Whatever a file or a link holds is checked in `accept` (`js/app.js`) before it is used.
+What an older file does must not change without need.
+
+## Cloud sync
+
+`DROPBOX_KEY` and `GOOGLE_CLIENT` in `js/sync.js` are the app's own registrations. While they are empty, connecting says that sync isn't set up yet.

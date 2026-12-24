@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><pattern id="g" width="64" height="64" patternUnits="userSpaceOnUse" x="0" y="0"><circle cx="32" cy="32" r="4" fill="#ffffff" fill-opacity="0.16"></circle></pattern></defs>
+  <rect width="512" height="512" fill="#a3152f"></rect>
+  <rect width="512" height="512" fill="url(#g)"></rect>
+  <g transform="translate(256 256) scale(0.78) translate(-256 -260)">
+  <path d="M190 104 H322 M218 104 V210 L112 366 C96 392 108 414 138 414 H374 C404 414 416 392 400 366 L294 210 V104" fill="none" stroke="#ffffff" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"></path>
+  <circle cx="256" cy="330" r="38" fill="#ff9500"></circle>
+  </g>
+</svg>
