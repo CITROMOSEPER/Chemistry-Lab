@@ -18,7 +18,7 @@ and nothing to install: plain scripts, so it opens straight from disk and can be
   - *Gases* that dissolve, bubble out, fill a syringe, press against a stopper or make limewater milky.
   - *Currents*: cells and electrolysis, with the electrodes' masses, voltages and Faraday's law.
   - *Colors* from absorption spectra: solutions, indicators, precipitates, flames.
-- **Pour by hand**: while it runs, hold a vessel over another. Burettes drip, filters filter, a condenser gives back what boiled off.
+- **Pour by hand**: while it runs, drag a vessel and hold the mouse (or your finger) on another one. A ring shows when it starts (how long that takes is in Settings); moving away or letting go stops it. Burettes drip, filters filter, a condenser gives back what boiled off.
 - **Glassware and tools**: beaker, conical and round flask, test tube, cylinder, dish, crucible, bottle, burette, funnel; hot plate with stirrer, gas
   burner, tripod, stand; gas tube, condenser, gas syringe, glowing splint; electrodes, salt bridge, power supply, meters, lamp.
 - **Instruments**: pH meter, thermometer, balance, conductivity meter, spectrophotometer, indicator paper, flame test, and a close-up of the

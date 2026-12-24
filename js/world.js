@@ -17,7 +17,7 @@ class ChemWorld {
   /** The parts as they are now set, with what has become of them so far: only what was changed in itself begins anew. */
   copyState(o) {
     this.t = o.t;
-    for (const [id, el] of this.els) { const q = o.els.get(id); if (!q || q.key !== el.key) continue; for (const k of ['mix', 'gas', 'given', 'dep', 'fx', 'popped', 'drip', 'hold', 'V0', 'lit', 'soot', 'made', 'Th']) if (q[k] !== undefined) el[k] = q[k]; }
+    for (const [id, el] of this.els) { const q = o.els.get(id); if (!q || q.key !== el.key) continue; for (const k of ['mix', 'gas', 'given', 'dep', 'fx', 'popped', 'drip', 'hold', 'V0', 'lit', 'soot', 'made', 'Th', 'tilt']) if (q[k] !== undefined) el[k] = q[k]; }
     this.pouring = o.pouring; this.arrange();
   }
   /** A vessel with what its contents say. */
@@ -140,11 +140,13 @@ class ChemWorld {
     }
     return part;
   }
+  /** How far a vessel is tilted to pour: further, the emptier it is. */
+  pourTilt(v, side) { return side * (0.5 + 0.6 * (1 - Math.min(1, (v.mix.V + v.mix.Vs) / Math.max(v.V0 || 1e-9, 1e-3)))); }
   /** Pouring by hand: this.pouring = { from, to (ids), rate 0–1 }. */
   pourTick(dt) {
-    const p = this.pouring; for (const v of this.vessels()) v.tilt = (v.tilt || 0) + ((p?.from === v.c.id && p.to ? p.side * (0.5 + 0.6 * (1 - Math.min(1, (v.mix.V + v.mix.Vs) / Math.max(v.V0 || 1e-9, 1e-3)))) : 0) - (v.tilt || 0)) * Math.min(1, dt / Math.max(0.02, 0.12 * Math.max(1, this.rate || 1)));
+    const p = this.pouring; for (const v of this.vessels()) v.tilt = (v.tilt || 0) + ((p?.from === v.c.id && p.to ? this.pourTilt(v, p.side) : 0) - (v.tilt || 0)) * Math.min(1, dt / Math.max(0.02, 0.12 * Math.max(1, this.rate || 1)));
     if (!p?.to) return; const a = this.els.get(p.from), b = this.els.get(p.to); if (!a?.mix || !b?.mix || (a.c.props.cork && !a.popped)) return;
-    if (a.mix.V > 1e-6) this.move(a, b, (capacity(a.c) * 0.16 * (0.15 + 0.85 * p.rate) * dt) / Math.max(1, this.rate || 1), 0.02);
+    if (a.mix.V > 1e-6) this.move(a, b, (Math.min(capacity(a.c), 1.5 * capacity(b.c)) * 0.16 * (0.15 + 0.85 * p.rate) * dt) / Math.max(1, this.rate || 1), 0.02);
     else if (Object.keys(a.mix.s).length) { const all = a.mix.part(Math.min(1, (0.5 * dt) / Math.max(1, this.rate || 1)), Math.min(1, (0.6 * dt) / Math.max(1, this.rate || 1))); let left = 0; for (const k in a.mix.s) left += a.mix.s[k].n * Chem.solids[k].M; if (left < 0.01) all.pour(a.mix.part(1, 1), this.t); b.mix.pour(all, this.t); }
     p.flows = this.t;
   }

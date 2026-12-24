@@ -12,7 +12,7 @@ const UPRIGHT = (edge) => edge === 'left' || edge === 'right';
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 const DEFAULT_SETTINGS = {
-  showValues: true, showNames: false, gridStyle: 'dots', tooltips: true,
+  showValues: true, showNames: false, gridStyle: 'dots', tooltips: true, pourHold: 0.6,
   theme: 'system', canvas: 'theme', canvasCustom: '#f4f1e8',
   inspector: true, scope: false, scopeH: 230,
   lang: '',                             // the interface's language ('' : as the device prefers; js/lang.js)
@@ -762,16 +762,26 @@ class App {
   }
 
   /* ---------- pouring by hand, while it runs ---------- */
-  /** What a vessel in the hand would pour into where it is held: { to, side, rate }, or null. */
-  pourSpot(c) {
-    const el = this.elOf(c), w = this.world; if (!el?.mix || c.type === 'burette' || c.type === 'funnel' || (c.props.cork && !el.popped)) return null;
-    const [ax, ay, ar] = mouthOf(c), low = ay + (c.y - ay) * 0.45; let best = null, d = Infinity;
-    for (const v of w.vessels()) { if (v === el || v.c.type === 'burette' || (v.c.props.cork && !v.popped)) continue; const [mx, my, r] = mouthOf(v.c), dx = mx - ax, lim = ar + r + 3.5; if (Math.abs(dx) > lim || low > my + 1.5 || my - ay > 45) continue; const q = Math.abs(Math.abs(dx) - ar - 0.6) + (my - low) * 0.08; if (q < d) { d = q; best = { to: v.c.id, side: dx >= 0 ? 1 : -1, rate: clamp(1.15 - Math.abs(dx) / lim, 0.05, 1) }; } }
+  /** What a vessel in the hand would pour into with the mouse at (x, y): the vessel the mouse is on, or right above. Only the mouse counts, not
+      where the vessel in the hand is. keep: the one it is on already, which it leaves a little further out (so that it can't flicker at the edge). */
+  pourTarget(c, [x, y], keep = null) {
+    const el = this.elOf(c), w = this.world; if (!this.running || !w || !el?.mix || c.type === 'burette' || c.type === 'funnel' || (c.props.cork && !el.popped)) return null;
+    if (!keep && !(el.mix.V > 1e-6 || Object.keys(el.mix.s).length)) return null; let best = null, d = Infinity;
+    for (const v of w.vessels()) {
+      if (v === el || v.c.type === 'burette' || (v.c.props.cork && !v.popped)) continue; const [mx, my] = mouthOf(v.c), half = Math.max(...profile(v.c).map((q) => q[1])), more = v.c.id === keep ? 0.8 : 0, up = Math.max(0, my - y), side = Math.abs(x - mx);
+      if (side > half + 0.4 + more || y > v.c.y + 0.5 + more || up > 20 + more) continue; const q = up + 0.3 * side; if (q < d) { d = q; best = v.c.id; }
+    }
     return best;
   }
-  canPour(c) { return !!this.pourSpot(c); }
-  /** Held here: does it pour? (null: put down.) */
-  pourOver(c) { const w = this.world; if (!w) return false; const s = c && this.running ? this.pourSpot(c) : null; w.pouring = s ? { from: c.id, ...s } : null; return !!s; }
+  /** Where vessel c is held to pour into `to`, tilted by k, its body on the other side: its (x, y). No part of it is in the vessel. */
+  pourPose(c, to, side, k) {
+    const deg = (k * 180) / Math.PI, prof = profile(c), H = prof[prof.length - 1][0], r = prof[prof.length - 1][1], [tx, ty, tr] = mouthOf(to), [ux, uy] = turnBy(side * r, -0.3 * H, deg), x = tx - side * (0.6 + 0.35 * tr) - ux, py = ty - 1.2 - uy; let lift = 0;
+    const body = prof.flatMap(([h, q]) => [-1, 1].map((s) => turnBy(s * q, 0.7 * H - h, deg)));
+    const half = Math.max(...profile(to).map((q) => q[1])) + 0.2; for (const [bx, by] of body) if (Math.abs(x + bx - tx) < half) lift = Math.max(lift, py + by - (ty - 0.4));
+    return [x, py - lift + 0.7 * H];
+  }
+  /** Begin to pour from c by hand ({ to, side }), or stop (null). */
+  pourHand(c, p = null) { if (this.world) this.world.pouring = c && p ? { from: c.id, to: p.to, side: p.side, rate: 0.8 } : null; this.editor.dirty = true; }
 
   runPressed() { this.setRunning(!this.running); }
   setRunning(on) {
@@ -1841,7 +1851,7 @@ class App {
     const btn = document.createElement('button'); btn.className = 'sel-btn wide'; btn.textContent = boardLabel(this.scene.board); btn.title = 'Change the board size'; btn.onclick = () => this.openSheets('change');
     const b = document.createElement('div'); b.className = 'actions'; b.appendChild(btn); this.section(host, 'Board').appendChild(b);
     const s = this.section(host, 'Room'); this.row(s, 'Temperature', this.numberInput(cs.room, '°C', (v) => { cs.room = v; this.commit(); }, { min: -30, max: 60 }));
-    const tip = document.createElement('div'); tip.className = 'itip'; tip.textContent = 'The bench is seen from the side; a grid step is 1 cm. While it runs, hold a vessel over another to pour.'; s.appendChild(tip);
+    const tip = document.createElement('div'); tip.className = 'itip'; tip.textContent = 'The bench is seen from the side; a grid step is 1 cm. While it runs, drag a vessel and hold the mouse over another one to pour.'; s.appendChild(tip);
   }
   openBench() { this.openSheet('#bench'); this.bench.render(); }
   updateLive() {
@@ -2523,6 +2533,7 @@ class App {
     sw(disp, 'Values', 'showValues', 'What is in each vessel, under it.');
     sw(disp, 'Part names', 'showNames');
     sw(disp, 'Readouts on hover', 'tooltips', 'With a mouse or a hovering pen.');
+    const ph = $('#pour-hold'); ph.value = s.pourHold; ph.onchange = () => { const v = parseFloat(ph.value.replace(',', '.')); s.pourHold = Number.isFinite(v) ? clamp(v, 0, 5) : DEFAULT_SETTINGS.pourHold; ph.value = s.pourHold; this.saveSettings(); }; ph.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') ph.blur(); };
     const field = (id, key) => { const i = $(id); i.value = s[key] || ''; i.oninput = () => { s[key] = i.value.trim(); this.saveSettings(); }; i.onkeydown = (e) => e.stopPropagation(); };
     field('#turn-url', 'turnUrl'); field('#turn-user', 'turnUser'); field('#turn-pass', 'turnPass');
     const nick = $('#nick');

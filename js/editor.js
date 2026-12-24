@@ -2,7 +2,7 @@
 // The board: drawing it, and taking hold of what is on it.
 //
 // Built for touch first, and just as good with a mouse, a pen and a keyboard (gestures from Whiteboard):
-//   one finger      on a part: move it; while it runs, a vessel held over another pours into it · on an end: move that
+//   one finger      on a part: move it; while it runs, a vessel pours into the one the mouse is held on · on an end: move that
 //   tap             select, open or close a tap by its handle · tap empty board: deselect
 //   double tap      on a part: edit its values · on empty board: paste there
 //   press and hold  on a part: its menu · on empty board: the board's menu
@@ -470,7 +470,7 @@ class Editor {
       if (many) { this.toggleAt(sx, sy); return; }      // with Ctrl (or Shift): only in or out of the selection
       if (!wasSel) this.sel = new Set(ids);
       this.app.selectionChanged();
-      // While it runs, a vessel held over another pours into it.
+      // While it runs, a vessel pours into the one the mouse is held on, or right above (handMove).
       this.drag = { ...base, kind: 'move', target: comp, wasSel, hand: this.app.running && !!TYPES[comp.type].vessel && ids.size === 1 };
       if (touch) this.armHold(base, { kind: 'comp', comp });
       return;
@@ -512,7 +512,7 @@ class Editor {
     clearTimeout(this.holdT);
     const d = this.drag;
     if (!d) return;
-    if (d.hand) this.app.pourOver(null);
+    if (d.hand) this.handStop(d);
     if (d.moved && ['move', 'joint', 'grip', 'resize', 'turn'].includes(d.kind)) this.app.commit();
     if (d.kind === 'place' && this.placing?.from) this.placing.from = null;
     if (d.holding) Live.release();
@@ -624,10 +624,11 @@ class Editor {
         break;
       case 'move': {
         if (!d.moved) break;
+        if (d.hand) { d.mouse = [wx, wy]; d.free = e.shiftKey; this.handMove(d); break; }
         const rx = d.axis === 'h' ? 0 : wx - d.wx, ry = d.axis === 'v' ? 0 : wy - d.wy;
-        let [dx, dy] = this.snapMove(d, rx, ry, e.shiftKey || (d.hand && this.app.canPour(d.target)));
+        let [dx, dy] = this.snapMove(d, rx, ry, e.shiftKey);
         [dx, dy] = clampMove(this.app.scene.board, d.box, dx, dy);
-        if (dx !== d.dx || dy !== d.dy) { d.dx = dx; d.dy = dy; this.applyMove(d, dx, dy); this.app.live(); if (d.hand && this.app.pourOver(d.target)) d.poured = true; }
+        if (dx !== d.dx || dy !== d.dy) { d.dx = dx; d.dy = dy; this.applyMove(d, dx, dy); this.app.live(); }
         Live.moveHeld(dx, dy);
         break;
       }
@@ -763,7 +764,7 @@ class Editor {
         if (d.moved) { this.app.commit(); this.app.refreshInspector(true); }
         return;
       case 'move':
-        if (d.hand) this.app.pourOver(null);
+        if (d.hand) { const over = d.pour && this.overVessel(d); this.handStop(d); if (over) d.poured = true; }
         if (d.poured) { this.applyMove(d, 0, 0); this.app.live(); this.app.commit(); this.app.refreshInspector(true); return; }         // (poured from: back where it stood)
         if (d.moved) { this.app.commit(); this.app.refreshInspector(true); return; }
         if (d.wasSel && !d.shift && this.app.selectedUnits() > 1) { this.sel = this.app.withGroups(new Set([d.target.id])); this.app.selectionChanged(); }
@@ -1069,8 +1070,51 @@ class Editor {
     this.sel = this.app.withGroups(this.sel);
   }
 
+  /* ---------- a vessel in the hand, while it runs ----------
+     It follows the mouse. With the mouse on another vessel (or right above it) for as long as the settings say, it goes there and pours: it is then
+     held beside the rim by itself, wherever the mouse is on that vessel. The mouse leaving, or letting go, stops it at once.
+     d.pour = { to, side, t0, on }; d.shown: how far it has been moved, on the screen; d.easing: it glides to where it should be. */
+  handMove(d) {
+    const to = this.app.pourTarget(d.target, d.mouse, d.pour?.to);
+    if ((d.pour?.to || null) !== to) {
+      if (d.pour?.on) { this.app.pourHand(null); d.easing = true; }
+      const v = to && this.app.elOf(d.target)?.world.els.get(to); d.pour = v ? { to, t0: performance.now(), side: mouthOf(v.c)[0] >= mouthOf(d.target)[0] ? 1 : -1, on: false } : null;
+    }
+    const rx = d.axis === 'h' ? 0 : d.mouse[0] - d.wx, ry = d.axis === 'v' ? 0 : d.mouse[1] - d.wy; d.goal = clampMove(this.app.scene.board, d.box, ...this.snapMove(d, rx, ry, d.free || !!d.pour));
+    if (!d.pour?.on && !d.easing) this.handShow(d, ...d.goal);
+  }
+  handShow(d, x, y) { if (d.shown && x === d.shown[0] && y === d.shown[1]) return; d.shown = [x, y]; d.dx = x; d.dy = y; this.applyMove(d, x, y); this.app.live(); Live.moveHeld(x, y); }
+  handFrame(dt) {
+    const d = this.drag; if (d?.kind !== 'move' || !d.hand || !d.moved || !d.goal) return; const app = this.app, p = d.pour; let goal = d.goal;
+    if (p && !app.running) { app.pourHand(null); if (p.on) d.easing = true; d.pour = null; }
+    else if (p) {
+      const el = app.elOf(d.target), v = app.world?.els.get(p.to); if (!el || !v) { app.pourHand(null); d.pour = null; d.easing = true; return; }
+      if (!p.on && performance.now() - p.t0 >= 1000 * (app.settings.pourHold ?? 0.6)) { p.on = d.poured = d.easing = true; app.pourHand(d.target, p); }
+      if (p.on) { const P0 = d.pts.find((q) => q.o.c === d.target).o.P[0], [x, y] = app.pourPose(d.target, v.c, p.side, app.world.pourTilt(el, p.side)); goal = [x - P0[0], y - P0[1]]; }
+      this.dirty = true;
+    }
+    if (!d.easing || (d.pour?.on && d.shown && Math.hypot(goal[0] - d.shown[0], goal[1] - d.shown[1]) < 0.12)) return; const s = d.shown || [d.dx || 0, d.dy || 0], k = 1 - Math.exp(-dt / 0.07), x = s[0] + (goal[0] - s[0]) * k, y = s[1] + (goal[1] - s[1]) * k;
+    if (Math.hypot(goal[0] - x, goal[1] - y) < 0.03) { if (!d.pour?.on) d.easing = false; this.handShow(d, ...goal); } else this.handShow(d, x, y);
+  }
+  /** Put down, or left: no more pouring; it is where it was going. */
+  handStop(d) { if (d.pour?.on) this.app.pourHand(null); d.pour = null; if (d.goal && !d.poured) this.handShow(d, ...d.goal); d.easing = false; this.dirty = true; }
+  /** Is the mouse on the vessel it would pour into (not just above it)? It isn't put down there. */
+  overVessel(d) { const v = this.app.world?.els.get(d.pour.to); return !!v && d.mouse[1] > mouthOf(v.c)[1] - 1; }
+  /** The wait before it pours: a ring that fills up around the mouse (above a finger), and the rim it will pour into. */
+  drawPour(ctx) {
+    const d = this.drag, p = d?.kind === 'move' && d.hand && d.pour; if (!p || !d.mouse) return; const v = this.app.world?.els.get(p.to), s = this.scale, C = this.colors; if (!v) return;
+    const [mx, my, r] = mouthOf(v.c); ctx.save(); ctx.beginPath(); ctx.ellipse(mx, my, r + 0.35, 0.22 * r + 0.3, 0, 0, 2 * Math.PI); ctx.strokeStyle = C.accent; ctx.lineWidth = 2 / s; ctx.globalAlpha = p.on ? 0.45 : 0.9; ctx.stroke(); ctx.globalAlpha = 1;
+    if (!p.on) {
+      const q = clamp((performance.now() - p.t0) / Math.max(1, 1000 * (this.app.settings.pourHold ?? 0.6)), 0, 1), x = d.mouse[0], y = d.mouse[1] - (d.touch ? 62 / s : 0), R = 17 / s;
+      ctx.beginPath(); ctx.arc(x, y, R, 0, 2 * Math.PI); ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(120,120,128,0.3)'; ctx.lineWidth = 4 / s; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * q); ctx.strokeStyle = C.accent; ctx.lineCap = 'round'; ctx.stroke();
+      const u = 1 / s; ctx.beginPath(); ctx.moveTo(x, y - 8 * u); ctx.bezierCurveTo(x + 2 * u, y - 4 * u, x + 6 * u, y - u, x + 6 * u, y + 2.5 * u); ctx.arc(x, y + 2.5 * u, 6 * u, 0, Math.PI); ctx.bezierCurveTo(x - 6 * u, y - u, x - 2 * u, y - 4 * u, x, y - 8 * u); ctx.closePath(); ctx.fillStyle = C.accent; ctx.fill();
+    }
+    ctx.restore();
+  }
   frame(dt) {
     let anim = false;
+    this.handFrame(dt);
     this.holdSheetCentre();
     if (this.viewAnim) {
       const a = this.viewAnim;
@@ -1305,6 +1349,7 @@ class Editor {
   /** What only the one at the screen sees: handles, snapping, the part being put down, the selection box. */
   drawTouch(ctx, g) {
     const app = this.app, s = this.scale, C = this.colors, d = this.drag;
+    this.drawPour(ctx);
     // a selected group: a dashed outline around all of it
     if (this.sel.size > 1) {
       const boxes = new Map();
