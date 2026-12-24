@@ -244,8 +244,6 @@ body.dragging-part, body.dragging-part * { cursor: grabbing !important; }
 #search-menu.roomy .part { height: 88px; }
 #search-menu.roomy .part canvas { width: 56px; height: 36px; }
 #search-menu.roomy .part span { font-size: 0.75rem; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-#search-results .g-cat { margin: 10px 6px 3px !important; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-2); }
-#search-results .g-cat:first-child { margin-top: 2px !important; }
 #search-results .part { width: auto; height: 64px; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
 #search-results .part span { display: block; font-size: 0.6875rem; line-height: 1.15; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
 
@@ -296,8 +294,10 @@ body.scope-open #scope { transform: none; opacity: 1; pointer-events: auto; }
   display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px 14px; align-content: start; padding: 4px;
 }
 /* The headings between the examples and between the built-in stickers: bold, with a line over them. */
-#ex-grid h3, .g-cat:not(#search-results .g-cat) { grid-column: 1 / -1; margin: 18px 4px -2px !important; padding-top: 18px; border-top: 1px solid var(--hairline); font-size: 1.1875rem; font-weight: 700; letter-spacing: -0.01em; text-transform: none; color: var(--ink); }
-#ex-grid h3:first-child, .g-cat:first-child:not(#search-results .g-cat) { margin-top: 0 !important; padding-top: 0; border-top: 0; }
+#ex-grid h3, .g-cat { grid-column: 1 / -1; margin: 18px 4px -2px !important; padding-top: 18px; border-top: 1px solid var(--hairline); font-size: 1.1875rem; font-weight: 700; letter-spacing: -0.01em; text-transform: none; color: var(--ink); }
+#ex-grid h3:first-child, .g-cat:first-child { margin-top: 0 !important; padding-top: 0; border-top: 0; }
+#search-results .g-cat { margin: 16px 8px 8px !important; padding-top: 16px; }
+#search-results .g-cat:first-child { margin-top: 4px !important; padding-top: 0; }
 #ex-grid .g-name { cursor: default; }
 #ex-grid .g-name:hover { background: none; }
 .g-desc { margin-top: -4px; font-size: 0.6875rem; line-height: 1.3; color: var(--ink-2); text-align: center; max-width: 100%; }

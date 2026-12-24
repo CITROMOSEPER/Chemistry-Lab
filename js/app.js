@@ -1554,7 +1554,7 @@ class App {
   renderSearch() {
     const q = $('#search').value.trim().toLowerCase();
     const host = $('#search-results');
-    host.innerHTML = '';
+    host.innerHTML = ''; host.scrollTop = 0;
     const tr = (t) => (WB.l10n ? WB.l10n.t(t) : t);
     const hit = (d) => !q || [d.name, d.cat, d.desc || ''].some((t) => t.toLowerCase().includes(q) || tr(t).toLowerCase().includes(q));
     for (const cat of this.cats) {

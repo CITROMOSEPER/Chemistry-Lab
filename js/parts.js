@@ -17,7 +17,7 @@
 //   measures  what can be read off it: [{ key, label, unit, get(el, world) }]
 
 const TYPES = {};
-const CATEGORIES = ['Glassware', 'Heat and tools', 'Gases', 'Electricity', 'Instruments', 'Surroundings'];
+const CATEGORIES = ['Glassware', 'Heat and tools', 'Gases', 'Instruments', 'Electricity', 'Surroundings'];
 const TINTS = { Blue: '#0a84ff', Green: '#30b553', Orange: '#ff9500', Red: '#ff3b30', Purple: '#af52de', Teal: '#30b0c7', Yellow: '#e6b800', Grey: '#8e8e93' };
 const def = (d) => { d.props ||= []; TYPES[d.type] = d; return d; };
 const defaultProps = (type) => { const o = {}; for (const p of TYPES[type].props) o[p.key] = p.type === 'mix' ? p.def.map((r) => ({ ...r })) : p.def; return o; };
@@ -396,3 +396,10 @@ def({
 
 /** What a part shows: [name, value] for the hover. */
 const readout = (c, el, w) => (TYPES[c.type].measures || []).filter((m) => m.key !== 'A' || TYPES[c.type].probe).map((m) => [m.label, fmtQ(m.get(el, w), m.unit)]).filter((r) => r[1] !== '—');
+
+/* The order the parts are listed in, whatever order they are written in above. */
+(function orderTypes() {
+  const order = ['beaker', 'flask', 'round', 'tube', 'bottle', 'cylinder', 'burette', 'funnel', 'dish', 'crucible', 'bench', 'stand', 'tripod', 'burner', 'plate', 'gastube', 'condenser', 'syringe', 'splint',
+    'thermo', 'balance', 'phmeter', 'conduct', 'spectro', 'paper', 'loop', 'closeup', 'sheet', 'supply', 'electrode', 'bridge', 'wire', 'lamp', 'meter'], all = Object.values(TYPES), at = (d) => (order.indexOf(d.type) + 1 || 999);
+  for (const d of all) delete TYPES[d.type]; for (const d of all.sort((a, b) => at(a) - at(b))) TYPES[d.type] = d;
+})();
