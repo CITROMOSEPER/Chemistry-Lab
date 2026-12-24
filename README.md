@@ -8,7 +8,7 @@ and nothing to install: plain scripts, so it opens straight from disk and can be
 
 ## Features
 
-- **About 90 substances** on the shelf: acids and bases, salts, metals, oxidants, indicators, a few carbon compounds. Choose what is in a vessel, how much, and at
+- **84 substances** on the shelf: acids and bases, salts, metals, oxidants, indicators, a few carbon compounds. Choose what is in a vessel, how much, and at
   what temperature.
 - **Chemistry that is worked out**, not looked up as scenes:
   - *Acids, bases and complexes* in balance at every moment, all together, with the ions' activities.
