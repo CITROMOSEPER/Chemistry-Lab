@@ -68,6 +68,27 @@ function level(c, mL) {
   return (lo + hi) / 2;
 }
 const radiusAt = (prof, h) => { for (let i = 1; i < prof.length; i++) if (h <= prof[i][0]) return prof[i - 1][1] + ((prof[i][1] - prof[i - 1][1]) * (h - prof[i - 1][0])) / (prof[i][0] - prof[i - 1][0]); return prof[prof.length - 1][1]; };
+/* A tilted vessel (a: radians, its axis from upright). How high a spot in it is: h·cos a − x·sin a, for one x to the pouring side and h along its axis. */
+/** mL in it below the height U when it is tilted by a. */
+function tiltedVolume(c, a, U) {
+  const { prof } = shapeOf(c), H = prof[prof.length - 1][0], N = 80, s = Math.max(Math.sin(a), 1e-6), k = Math.cos(a); let v = 0;
+  for (let i = 0; i < N; i++) { const h = ((i + 0.5) * H) / N, r = radiusAt(prof, h), d = clamp((h * k - U) / s, -r, r); v += r * r * Math.acos(d / r) - d * Math.sqrt(Math.max(0, r * r - d * d)); }
+  return (v * H) / N;
+}
+/** How high (as above) so much stands in it when it is tilted by a. Never over the lip. */
+function tiltedLevel(c, mL, a) {
+  const prof = profile(c), [H, r] = prof[prof.length - 1], R = Math.max(...prof.map((q) => q[1])); if (a < 0.01) return Math.min(level(c, mL), H);
+  let lo = Math.min(0, H * Math.cos(a)) - R * Math.sin(a), hi = H * Math.cos(a) - r * Math.sin(a); if (tiltedVolume(c, a, hi) <= mL) return hi;
+  for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (tiltedVolume(c, a, m) < mL) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+/** How far it has to be tilted for so much in it to reach the lip (a vessel with shoulders further than lying down). */
+const TILT_MOST = 2.3;
+function spillTilt(c, mL) {
+  const prof = profile(c), [H, r] = prof[prof.length - 1]; let lo = 0, hi = TILT_MOST;
+  for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (tiltedVolume(c, m, H * Math.cos(m) - r * Math.sin(m)) > mL) lo = m; else hi = m; }
+  return hi;
+}
 const inside = (c, x, y) => { const p = profile(c), h = c.y - y; return h >= -0.05 && h <= p[p.length - 1][0] && Math.abs(x - c.x) <= radiusAt(p, h); };
 const mouthOf = (c) => { const p = profile(c), [h, r] = p[p.length - 1]; return [c.x, c.y - h, r]; };
 const nearMouth = (c, [x, y]) => { const [mx, my, r] = mouthOf(c); return Math.abs(x - mx) < r + 0.5 && y > my - 1.6 && y < my + 2.2; };
@@ -92,12 +113,12 @@ function drawInside(g, c, el, tilt) {
     if (!['cylinder', 'beaker', 'flask', 'round', 'tube', 'bottle', 'burette', 'dish'].includes(c.type)) return; ctx.save(); pathOf(ctx, prof, H * 0.42); ctx.fillStyle = g.print ? '#e6e6ea' : 'rgba(10,132,255,0.45)'; ctx.fill(); ctx.restore(); return;
   }
   const V = m.V * 1000, Vs = m.Vs * 1000, wet = V > 0.02, rMid = radiusAt(prof, level(c, V + Vs) * 0.5), fx = el.fx || {};
-  let surf = level(c, V + Vs * (wet ? 1 : 1.7));
+  let surf = level(c, V + Vs * (wet ? 1 : 1.7)); const lean = Math.abs(tilt), tilted = lean > 0.02, slip = clamp(lean - 0.5, 0, 9), slid = [];       // (solids slide only when it is steeper than their heap)
   ctx.save(); pathOf(ctx, prof); ctx.clip();
   if (wet) {
     if (!el.look || el.lookAt !== m.pH + m.T + V + (el.world?.version || 0)) { el.lookAt = m.pH + m.T + V + (el.world?.version || 0); el.look = m.look(rMid * 1.8); }
     const q = g.print ? { fill: `rgba(120,120,135,${el.look.cloud > 0.3 ? 0.3 : 1 - Math.min(...el.look.rgb) > 0.25 ? 0.42 : 0.14})` } : liquidPaint(g, el.look);
-    ctx.save(); ctx.translate(0, -surf); ctx.rotate(-tilt); ctx.fillStyle = q.fill; ctx.fillRect(-60, 0, 120, 120); g.line(-60, 0, 60, 0, g.print ? g.muted : rgbText((q.rgb || [0.6, 0.75, 0.9]).map((v) => v * 0.72), 0.9), 0.8); ctx.restore();
+    ctx.save(); if (tilted) { const U = tiltedLevel(c, V + Vs, lean); ctx.translate(-U * Math.sin(tilt), -U * Math.cos(tilt)); } else ctx.translate(0, -surf); ctx.rotate(-tilt); ctx.fillStyle = q.fill; ctx.fillRect(-60, 0, 120, 120); g.line(-60, 0, 60, 0, g.print ? g.muted : rgbText((q.rgb || [0.6, 0.75, 0.9]).map((v) => v * 0.72), 0.9), 0.8); ctx.restore();
     // acid and lye where a current makes them, before they are mixed in
     if (el.world && !g.print) for (const e of el.world.els.values()) if (e.d.type === 'electrode' && e.in === el && Math.abs(e.I || 0) > 2e-3 && e.fizz > 0.05 && ['C', 'Pt'].includes(e.c.props.mat)) {
       if (!e.halo || el.world.t - e.haloAt > 0.25 * Math.max(1, el.world.rate || 1) || el.world.t < e.haloAt) { const s = m.clone(); s.n.H += Math.sign(e.I) * 0.02 * s.V; s.solve(); e.halo = s.look(rMid * 1.4).rgb; e.haloAt = el.world.t; }
@@ -108,15 +129,26 @@ function drawInside(g, c, el, tilt) {
   }
   // what lies at the bottom, one kind on the other
   let h0 = 0, vol = 0, heap = null; const lying = Object.entries(m.s).filter(([s, q]) => s !== 'ice' && q.n * (1 - q.susp) > 1e-9).sort((a, b) => (b[1].spec < 100) - (a[1].spec < 100) || Chem.solids[b[0]].rho - Chem.solids[a[0]].rho);
+  // (where a piece that lies at x, so high over the bottom, has slid to: along the wall towards the mouth)
+  const slide = (x, up) => {
+    if (!slip) return [x, -up]; const side = Math.sign(tilt), P = [[0, 0], ...prof.map(([h, r]) => [r, h])]; let L = 0; for (let i = 1; i < P.length; i++) L += dist2(P[i - 1], P[i]);
+    const go = clamp(slip / 1.1, 0, 1), k = go * go * (3 - 2 * go), at = x * side + (L * 0.94 - prof[0][1] - x * side) * k * (0.75 + 0.25 * (x * side + prof[0][1]) / (2 * prof[0][1])); if (at <= 0) return [side * at, -up];
+    let d = at; for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], l = dist2(a, b); if (d <= l || i === P.length - 1) { const u = Math.min(1, d / l), t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; return [side * (a[0] + (b[0] - a[0]) * u - t[1] * up), -(a[1] + (b[1] - a[1]) * u + t[0] * up)]; } d -= l; }
+  };
   for (const [s, q] of lying) {
-    const d = Chem.solids[s], mL = (q.n * (1 - q.susp) * d.M) / d.rho, big = q.spec < 100; if (d.metal && !big && heap) { const k = clamp(Math.round(q.n * d.M * 160), 6, 160); g.ctx.fillStyle = g.print ? g.muted : d.col; for (let i = 0; i < k; i++) { ctx.beginPath(); ctx.arc((hashOf(i + 31) * 2 - 1) * heap.R, -hashOf(i + 61) * (heap.h + 0.35) - 0.05, 0.05 + 0.1 * hashOf(i + 5), 0, 7); ctx.fill(); } continue; } vol += mL * 1.7; const h1 = Math.max(h0 + (big ? 0 : Math.min(0.12, mL * 4)), level(c, vol)), col = g.print ? '#bdbdc4' : d.col, hot = m.T > 480 && !g.print ? clamp((m.T - 480) / 700, 0, 1) : 0, paint = hot ? mix(col, '#ff7a1a', hot) : col;
+    const d = Chem.solids[s], mL = (q.n * (1 - q.susp) * d.M) / d.rho, big = q.spec < 100; if (d.metal && !big && heap) { const k = clamp(Math.round(q.n * d.M * 160), 6, 160); g.ctx.fillStyle = g.print ? g.muted : d.col; for (let i = 0; i < k; i++) { ctx.beginPath(); ctx.arc(...slide((hashOf(i + 31) * 2 - 1) * heap.R, hashOf(i + 61) * (heap.h + 0.35) + 0.05), 0.05 + 0.1 * hashOf(i + 5), 0, 7); ctx.fill(); } continue; } vol += mL * 1.7; const h1 = Math.max(h0 + (big ? 0 : Math.min(0.12, mL * 4)), level(c, vol)), col = g.print ? '#bdbdc4' : d.col, hot = m.T > 480 && !g.print ? clamp((m.T - 480) / 700, 0, 1) : 0, paint = hot ? mix(col, '#ff7a1a', hot) : col;
     if (big) {                              // pieces, in a heap
       const n = clamp(Math.round(mL * 9 * (d.metal ? 1.4 : 1)), 2, 44), size = clamp(Math.cbrt(mL / n) * 0.95, 0.13, 0.7), R = Math.max(0.3, radiusAt(prof, h0 + size) - size * 0.7), row = Math.max(1, Math.floor((2 * R) / (size * 1.15)));
-      for (let i = 0; i < n; i++) { const lay = Math.floor(i / row), x = row > 1 ? -R + ((i % row) + 0.5 * (lay % 2)) * ((2 * R) / row) + size * 0.5 : 0, y = -h0 - size * (0.45 + lay * 0.75), a = hashOf(i) * 3; ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath(); if (d.metal) ctx.roundRect(-size * 0.62, -size * 0.3, size * 1.24, size * 0.6, 0.05); else ctx.roundRect(-size * 0.48, -size * 0.42, size * 0.96, size * 0.84, size * 0.2); ctx.fillStyle = paint; ctx.fill(); ctx.strokeStyle = g.print ? g.muted : mix(paint, '#000000', 0.3); ctx.lineWidth = 0.04; ctx.stroke(); ctx.restore(); }
+      for (let i = 0; i < n; i++) { const lay = Math.floor(i / row), x = row > 1 ? -R + ((i % row) + 0.5 * (lay % 2)) * ((2 * R) / row) + size * 0.5 : 0, y = -h0 - size * (0.45 + lay * 0.75), a = hashOf(i) * 3; ctx.save(); ctx.translate(...slide(x, -y)); ctx.rotate(a); ctx.beginPath(); if (d.metal) ctx.roundRect(-size * 0.62, -size * 0.3, size * 1.24, size * 0.6, 0.05); else ctx.roundRect(-size * 0.48, -size * 0.42, size * 0.96, size * 0.84, size * 0.2); ctx.fillStyle = paint; ctx.fill(); ctx.strokeStyle = g.print ? g.muted : mix(paint, '#000000', 0.3); ctx.lineWidth = 0.04; ctx.stroke(); ctx.restore(); }
       h0 = Math.max(h0, level(c, vol)); heap = { R, h: h0 };
-    } else {
+    } else if (slip) { slid.push([vol, paint]); h0 = h1; } else {
       ctx.beginPath(); const R = radiusAt(prof, h1) + 0.1; ctx.moveTo(-R - 1, -h0 + 0.02); ctx.lineTo(-R - 1, -h1); const bump = wet ? 0.04 : Math.min(0.5, (h1 - h0) * 0.4); for (let i = 0; i <= 12; i++) { const u = i / 12; ctx.lineTo(-R + 2 * R * u, -h1 - bump * Math.sin(Math.PI * u) - 0.03 * Math.sin(u * 40)); } ctx.lineTo(R + 1, -h0 + 0.02); ctx.closePath(); ctx.fillStyle = paint; ctx.fill(); ctx.strokeStyle = g.print ? g.muted : mix(paint, '#000000', 0.22); ctx.lineWidth = 0.05; ctx.stroke(); h0 = h1;
     }
+  }
+  for (const [mL, paint] of slid.reverse()) { const U = tiltedLevel(c, mL, slip), a = Math.sign(tilt) * slip; ctx.save(); ctx.translate(-U * Math.sin(a), -U * Math.cos(a)); ctx.rotate(-a); ctx.fillStyle = paint; ctx.fillRect(-60, 0, 120, 120); g.line(-60, 0, 60, 0, g.print ? g.muted : mix(paint, '#000000', 0.22), 1); ctx.restore(); }
+  if (tilted && wet) {                      // (what floats and rises does so towards the real surface: its middle, upright)
+    const U = tiltedLevel(c, V + Vs, lean), s = Math.sin(tilt), k = Math.cos(tilt); let a = Infinity, b = -Infinity; for (let u = -40; u <= 40; u += 0.25) { const x = u * k - U * s, h = u * s + U * k; if (h >= 0 && h <= H && Math.abs(x) <= radiusAt(prof, h)) { a = Math.min(a, u); b = Math.max(b, u); } }
+    const u = a <= b ? (a + b) / 2 : 0; ctx.translate(u * k - U * s, -(u * s + U * k)); ctx.rotate(-tilt); ctx.translate(0, surf);
   }
   if (m.s.ice) {                            // ice floats
     const mL = (m.s.ice.n * 18) / 0.917, n = clamp(Math.round(mL / 6), 1, 12), a = clamp(Math.cbrt(mL / n), 0.3, 2.2), R = radiusAt(prof, surf) - a * 0.5, row = Math.max(1, Math.floor((2 * R + a) / (a * 1.12)));
