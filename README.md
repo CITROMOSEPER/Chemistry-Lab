@@ -18,14 +18,14 @@ and nothing to install: plain scripts, so it opens straight from disk and can be
   - *Gases* that dissolve, bubble out, fill a syringe, press against a stopper or make limewater milky.
   - *Currents*: cells and electrolysis, with the electrodes' masses, voltages and Faraday's law.
   - *Colors* from absorption spectra: solutions, indicators, precipitates, flames.
-- **Pour by hand**: while it runs, drag a vessel and hold the mouse (or your finger) on another one. A ring shows when it starts (how long that takes is in Settings); moving away or letting go stops it, and it stops by itself before the other vessel runs over. Burettes drip, filters filter, a condenser gives back what boiled off.
-- **Glassware and tools**: beaker, conical and round flask, test tube, cylinder, dish, crucible, bottle, burette, funnel; hot plate with stirrer, gas
+- **Pour by hand**: while it runs, drag a vessel and hold the mouse (or your finger) on another one. A ring shows when it starts (how long that takes is in Settings); moving away or letting go stops it, and it stops by itself before the other vessel runs over. A pipette draws up a set amount in the same way, and lets it out into the next vessel. Burettes drip, filters filter, a condenser gives back what boiled off.
+- **Glassware and tools**: beaker, conical and round flask, test tube, cylinder, dish, crucible, bottle, burette, pipette, funnel; hot plate with stirrer, gas
   burner, tripod, stand; gas tube, condenser, gas syringe, glowing splint; electrodes, salt bridge, power supply, meters, lamp.
 - **Instruments**: pH meter, thermometer, balance, conductivity meter, spectrophotometer, indicator paper, flame test, and a close-up of the
   particles with the equations of what is happening.
 - **Measurements**: a table written by hand, by itself while it runs, or by going through a whole range; with its curve, a straight line, CSV, and the
   steps to do it by hand.
-- **64 examples**, those with measurements already done, from a titration to smelting copper; and set-ups as stickers.
+- **65 examples**, those with measurements already done, from a titration to smelting copper; and set-ups as stickers.
 - **What it can't do** it leaves out: only the substances and reactions listed in `js/data.js`, no others are guessed. Where a well-known reaction
   is missing (copper in nitric acid, say), it tells you that it isn't modeled. See [docs/data.md](docs/data.md) for the sources
   and the limits.

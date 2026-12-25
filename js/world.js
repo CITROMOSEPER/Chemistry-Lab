@@ -22,7 +22,7 @@ class ChemWorld {
   }
   /** A vessel with what its contents say. */
   fill(el) {
-    const p = el.c.props, m = el.mix = new Chem.Mix(p.T0 ?? this.room), wall = el.d.heavy ? 12 : 8 + capacity(el.c) * 0.08, mL = p.V || 0;
+    const p = el.c.props, m = el.mix = new Chem.Mix(p.T0 ?? this.room), wall = el.d.heavy ? 12 : el.d.tool ? 0.5 + capacity(el.c) * 0.3 : 8 + capacity(el.c) * 0.08, mL = p.V || 0;
     m.n.W = (mL * Chem.table([[0, 0.9998], [25, 0.997], [50, 0.988], [100, 0.958]], m.T)) / 18.015;
     const liquid = mL + (p.mix || []).reduce((s, r) => s + (r.u === 'mL' ? r.a : 0), 0);
     for (const r of p.mix || []) Chem.stock(m, r, liquid / 1000, p.grain === 'powder' ? 1 : p.grain === 'lumps' ? 0 : undefined);
@@ -39,10 +39,12 @@ class ChemWorld {
 
   /* ---------- where things are ---------- */
   vessels() { return [...this.els.values()].filter((e) => e.mix); }
+  /** The vessels that stand there: not a pipette, which only goes into them. */
+  standing() { return this.vessels().filter((v) => !v.d.tool); }
   /** Who is connected to whom: worked out when something was moved. */
   arrange() {
-    const all = [...this.els.values()], V = this.vessels();
-    for (const v of V) { v.under = null; v.bath = null; v.tube = null; v.inTubes = 0; }
+    const all = [...this.els.values()], V = this.standing();
+    for (const v of this.vessels()) { v.under = null; v.bath = null; v.tube = null; v.inTubes = 0; }
     for (const v of V) {
       const { x, y } = v.c;
       v.under = all.find((h) => h.d.surface && h !== v && Math.abs(x - h.c.x) < h.d.surface(h.c)[1] && Math.abs(y - (h.c.y - h.d.surface(h.c)[0])) < 0.35) || null;
@@ -58,9 +60,9 @@ class ChemWorld {
     this.wire();
   }
   /** The vessel a spot is in (the innermost). */
-  at(x, y) { let best = null; for (const v of this.vessels()) if (inside(v.c, x, y) && (!best || v.d.mouth(v.c)[2] < best.d.mouth(best.c)[2])) best = v; return best; }
+  at(x, y) { let best = null; for (const v of this.standing()) if (inside(v.c, x, y) && (!best || v.d.mouth(v.c)[2] < best.d.mouth(best.c)[2])) best = v; return best; }
   /** The vessel that catches what falls from here. */
-  under(x, y, not) { let best = null, d = 60; for (const v of this.vessels()) { if (v === not) continue; const [mx, my, r] = v.d.mouth(v.c); if (Math.abs(x - mx) <= r + 0.35 && (my >= y - 1.2 || inside(v.c, x, y)) && my - y < d) { d = my - y; best = v; } } return best; }
+  under(x, y, not) { let best = null, d = 60; for (const v of this.standing()) { if (v === not) continue; const [mx, my, r] = v.d.mouth(v.c); if (Math.abs(x - mx) <= r + 0.35 && (my >= y - 1.2 || inside(v.c, x, y)) && my - y < d) { d = my - y; best = v; } } return best; }
 
   /* ---------- time ---------- */
   step(dt) {
@@ -151,14 +153,33 @@ class ChemWorld {
   /** Pouring by hand: this.pouring = { from, to (ids), side, rate 0–1 }. It stops by itself (full) before the other one runs over; into a funnel it waits. */
   pourTick(dt) {
     const p = this.pouring; const fast = dt / Math.max(1, this.rate || 1);
-    for (const v of this.vessels()) { const d = (p?.from === v.c.id && p.to && !p.full ? this.pourTilt(v, p.side) : 0) - (v.tilt || 0), most = Math.max(Math.abs(d) * Math.min(1, fast / 0.12), 1.5 * fast); v.tilt = (v.tilt || 0) + clamp(d, -most, most); }
+    for (const v of this.vessels()) { const d = (p?.from === v.c.id && p.to && !p.full && !p.pip ? this.pourTilt(v, p.side) : 0) - (v.tilt || 0), most = Math.max(Math.abs(d) * Math.min(1, fast / 0.12), 1.5 * fast); v.tilt = (v.tilt || 0) + clamp(d, -most, most); }
     if (!p?.to || p.full) return; const a = this.els.get(p.from), b = this.els.get(p.to); if (!a?.mix || !b?.mix || (a.c.props.cork && !a.popped)) return;
+    if (p.pip) return this.pipetteTick(p, a, b, fast);
     if (this.isFull(b)) { p.runs = false; if (b.d.type !== 'funnel') p.full = true; return; }
     p.runs = this.atLip(a, p.side); if (!p.runs) return;                       // (nothing comes before it stands at the lip)
     if (a.mix.V > 1e-6) this.move(a, b, Math.min(this.fits(b), (Math.min(capacity(a.c), 1.5 * capacity(b.c)) * 0.16 * (0.15 + 0.85 * p.rate) * dt) / Math.max(1, this.rate || 1)), 0.02);
     else if (Object.keys(a.mix.s).length) { const fits = this.fits(b) / Math.max(a.mix.Vs * 1000, 1e-9), all = a.mix.part(Math.min(1, fits, (0.5 * dt) / Math.max(1, this.rate || 1)), Math.min(1, fits, (0.6 * dt) / Math.max(1, this.rate || 1))); let left = 0; for (const k in a.mix.s) left += a.mix.s[k].n * Chem.solids[k].M; if (left < 0.01) all.pour(a.mix.part(1, 1), this.t); b.mix.pour(all, this.t); }
     p.flows = this.t;
   }
+  /** A pipette in the hand (p.pip: 'in' or 'out'), as soon as its tip is where it has to be. It is done (p.done) when it holds its amount, or nothing. */
+  pipetteTick(p, a, b, fast) {
+    const [mx, my, r] = mouthOf(b.c), { x, y } = a.c, vol = a.c.props.vol, has = a.mix.V * 1000, most = (vol / 1.2) * fast, there = Math.abs(x - mx) < Math.max(...profile(b.c).map((q) => q[1])); p.runs = false;
+    if (p.pip === 'in') {
+      if (has >= vol * 0.9999 || !(b.mix.V > 1e-9)) { p.done = true; return; }
+      if (!there || y < this.surface(b) - 0.15) return;
+      this.move(b, a, Math.min(vol - has, Math.max(most, has > 0 ? 0 : 0.02 * vol)));                       // (the first drop isn't too small to stay wet)
+      if (a.mix.V * 1000 > vol * 0.9999) p.done = true;
+    } else {
+      const full = this.isFull(b); if (!(has > 0) && !Object.keys(a.mix.s).length) { p.done = true; return; }
+      if (full) { if (b.d.type !== 'funnel') p.full = true; return; }
+      if (Math.abs(x - mx) > r + 0.3 || y < my - 1.5) return;
+      const v = has - most < 0.02 * vol ? has : most, fits = this.fits(b); p.runs = true;
+      if (v <= fits && v >= has) { b.mix.pour(a.mix.part(1, 1), this.t); p.done = true; } else this.move(a, b, Math.min(v, fits), v / has);
+    }
+  }
+  /** The y of a vessel's liquid. */
+  surface(v) { return v.c.y - level(v.c, (v.mix.V + v.mix.Vs) * 1000); }
 
   /* ---------- currents ----------
      Nodes are spots where terminals and wires meet; an electrode is a terminal on one side and its solution on the other. */

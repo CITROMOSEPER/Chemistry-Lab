@@ -45,7 +45,7 @@ const twoEnded = (p) => !p.sticker && TYPES[p.type].pts?.length === 1;
 const drawnOne = (p) => !p.sticker && !!TYPES[p.type].drawn;
 const setPoints = (c, P) => { const r = (v) => Math.round(v * 1e4) / 1e4; c.x = r(P[0][0]); c.y = r(P[0][1]); if (P.length > 1) c.q = P.slice(1).map(([x, y]) => [r(x - P[0][0]), r(y - P[0][1])]); };
 /* What lies behind what: what is dipped in is drawn first, then the vessels (their liquid and glass cover it), the narrow ones before the wide. */
-const Z = { bench: 0, stand: 0.5, plate: 1, tripod: 1, balance: 1, burner: 1.2, electrode: 2, thermo: 2, phmeter: 2, conduct: 2, paper: 2, bridge: 2.2, gastube: 2.4, condenser: 2.4, burette: 4.6, funnel: 3.9, wire: 6, splint: 5, loop: 5, closeup: 6, spectro: 6, sheet: 0.2 };
+const Z = { bench: 0, stand: 0.5, plate: 1, tripod: 1, balance: 1, burner: 1.2, electrode: 2, thermo: 2, phmeter: 2, conduct: 2, paper: 2, bridge: 2.2, gastube: 2.4, condenser: 2.4, burette: 4.6, pipette: 4.7, funnel: 3.9, wire: 6, splint: 5, loop: 5, closeup: 6, spectro: 6, sheet: 0.2 };
 const zOf = (c) => Z[c.type] ?? (TYPES[c.type].vessel ? 3 + Math.min(0.8, mouthOf(c)[2] * 0.03) : 4.5);
 const ICON_POINTS = { gastube: [[7, 2]], condenser: [[14, 6]], wire: [[7, 0]], bridge: [[6, 0]], splint: [[-6, 4]], loop: [[-6, 3]], thermo: [[5, 10]], phmeter: [[-7, 5]], conduct: [[-7, 5]], spectro: [[-11, 5]], closeup: [[-10, 5]] };
 const DRAW_TOL = 0.07;                          // grid steps: how far a hand-drawn outline may be off once it is tidied
@@ -764,7 +764,7 @@ class Editor {
         if (d.moved) { this.app.commit(); this.app.refreshInspector(true); }
         return;
       case 'move':
-        if (d.hand) { const over = d.pour && this.overVessel(d); this.handStop(d); if (over) d.poured = true; }
+        if (d.hand) { const over = d.pour && (d.pour.pip || this.overVessel(d)); this.handStop(d); if (over) d.poured = true; }
         if (d.poured) { this.applyMove(d, 0, 0); this.app.live(); this.app.commit(); this.app.refreshInspector(true); return; }         // (poured from: back where it stood)
         if (d.moved) { this.app.commit(); this.app.refreshInspector(true); return; }
         if (d.wasSel && !d.shift && this.app.selectedUnits() > 1) { this.sel = this.app.withGroups(new Set([d.target.id])); this.app.selectionChanged(); }
@@ -946,7 +946,7 @@ class Editor {
     if (d?.gasline || (!own && this.endOf?.gasline)) { for (const c of comps) if (TYPES[c.type].vessel && TYPES[c.type].cork) { const [mx, my] = mouthOf(c); if (Math.hypot(mx - x, my - y) < Math.max(1.4, r)) { this.snapTo = [mx, my]; return [mx, my]; } } }
     // standing on something
     let gx = mm(x), gy = mm(y);
-    if (d && !d.pts && !d.probe && !d.terminals && d.type !== 'burette' && d.type !== 'funnel') {
+    if (d && !d.pts && !d.probe && !d.terminals && d.type !== 'burette' && d.type !== 'funnel' && !d.tool) {
       let far = Math.max(1, 14 / this.scale), on = null;
       for (const c of comps) { const t = TYPES[c.type]; if (!t.surface || (t.type !== 'bench' && !d.vessel)) continue; const [h, w] = t.surface(c); if (Math.abs(x - c.x) > w + 1) continue; const q = Math.abs(y - (c.y - h)); if (q < far) { far = q; on = c; } }
       if (on) { gy = on.y - TYPES[on.type].surface(on)[0]; this.guides.push([gx - 4, gy, gx + 4, gy]); }
@@ -976,7 +976,7 @@ class Editor {
         if (on.has(c.id) || TYPES[c.type].pts || Live.heldByOther(c.id)) continue;
         for (const b of S) {
           if (!on.has(b.id)) continue; const t = TYPES[b.type];
-          if ((t.surface && t.type !== 'bench' && TYPES[c.type].vessel && Math.abs(c.x - b.x) < t.surface(b)[1] && near([0, c.y], [0, b.y - t.surface(b)[0]], 0.3)) || (t.vessel && c.type !== 'burette' && c.type !== 'funnel' && (TYPES[c.type].vessel || c.type === 'electrode' || c.type === 'paper') && inside(b, c.x, c.y - 0.3))) { on.add(c.id); more = true; break; }
+          if ((t.surface && t.type !== 'bench' && TYPES[c.type].vessel && Math.abs(c.x - b.x) < t.surface(b)[1] && near([0, c.y], [0, b.y - t.surface(b)[0]], 0.3)) || (t.vessel && !t.tool && c.type !== 'burette' && c.type !== 'funnel' && (TYPES[c.type].vessel || c.type === 'electrode' || c.type === 'paper') && inside(b, c.x, c.y - 0.3))) { on.add(c.id); more = true; break; }
         }
       }
     }
@@ -1074,12 +1074,14 @@ class Editor {
      It follows the mouse. With the mouse on another vessel (or right above it) for as long as the settings say, it goes there and pours: it is then
      held beside the rim by itself, wherever the mouse is on that vessel. The mouse leaving, or letting go, stops it at once.
      One that is full isn't poured into, and pouring stops when it gets full (p.full, until the mouse has left it): both are said.
-     d.pour = { to, side, t0, on, full }; d.shown: how far it has been moved, on the screen; d.easing: it glides to where it should be. */
+     A pipette is held into a vessel in the same way, and draws up, or lets out what it has (p.pip: 'in' or 'out'); then nothing more until it has left it.
+     d.pour = { to, side, t0, on, full, pip }; d.shown: how far it has been moved, on the screen; d.easing: it glides to where it should be. */
   handMove(d) {
-    const to = this.app.pourTarget(d.target, d.mouse, d.pour?.to);
+    const tool = !!TYPES[d.target.type].tool, P0 = d.pts.find((q) => q.o.c === d.target).o.P[0]; d.tip = [P0[0] + d.mouse[0] - d.wx, P0[1] + d.mouse[1] - d.wy];
+    const to = tool ? this.app.pipetteTarget(d.tip, d.mouse, d.pour?.to) : this.app.pourTarget(d.target, d.mouse, d.pour?.to);
     if ((d.pour?.to || null) !== to) {
       if (d.pour?.on) { this.app.pourHand(null); d.easing = true; }
-      const v = to && this.app.elOf(d.target)?.world.els.get(to); d.pour = v ? { to, t0: performance.now(), side: mouthOf(v.c)[0] >= mouthOf(d.target)[0] ? 1 : -1, on: false } : null;
+      const v = to && this.app.elOf(d.target)?.world.els.get(to); d.pour = v ? { to, t0: performance.now(), side: mouthOf(v.c)[0] >= mouthOf(d.target)[0] ? 1 : -1, on: false, ...(tool ? { pip: this.app.elOf(d.target).mix.V > 1e-9 ? 'out' : 'in' } : {}) } : null;
     }
     const rx = d.axis === 'h' ? 0 : d.mouse[0] - d.wx, ry = d.axis === 'v' ? 0 : d.mouse[1] - d.wy; d.goal = clampMove(this.app.scene.board, d.box, ...this.snapMove(d, rx, ry, d.free || !!d.pour));
     if (!d.pour?.on && !d.easing) this.handShow(d, ...d.goal);
@@ -1091,9 +1093,11 @@ class Editor {
     else if (p) {
       const el = app.elOf(d.target), v = app.world?.els.get(p.to); if (!el || !v) { app.pourHand(null); d.pour = null; d.easing = true; return; }
       if (p.on && app.world.pouring?.full) { app.pourHand(null); p.on = false; p.full = d.easing = true; app.toast('It’s full: the pouring stopped before it ran over', null, null, 5000); }
-      const full = !p.on && !p.full && v.d.type !== 'funnel' && app.world.isFull(v); if (full && performance.now() - p.t0 >= 150) { p.full = true; app.toast('It’s full: nothing more fits into it', null, null, 5000); }      // (not when it is only passed over)
+      if (p.on && app.world.pouring?.done) { app.pourHand(null); p.on = false; p.full = d.easing = true; if (p.pip === 'in' && el.mix.V * 1000 < el.c.props.vol * 0.99) app.toast(`There was no more in it: it drew up only ${fmtQ(el.mix.V * 1000, 'mL', 3)}`, null, null, 5000); }
+      if (p.pip === 'in' && !p.on && !p.full && !(v.mix.V > 1e-9) && performance.now() - p.t0 >= 150) { p.full = true; app.toast('There is no liquid in it to draw up', null, null, 4000); }
+      const full = p.pip !== 'in' && !p.on && !p.full && v.d.type !== 'funnel' && app.world.isFull(v); if (full && performance.now() - p.t0 >= 150) { p.full = true; app.toast('It’s full: nothing more fits into it', null, null, 5000); }      // (not when it is only passed over)
       if (!p.on && !p.full && !full && performance.now() - p.t0 >= 1000 * (app.settings.pourHold ?? 0.6)) { p.on = d.poured = d.easing = true; app.pourHand(d.target, p); }
-      if (p.on) { const P0 = d.pts.find((q) => q.o.c === d.target).o.P[0], [x, y] = app.pourPose(d.target, v.c, p.side, app.world.pourTilt(el, p.side)); goal = [x - P0[0], y - P0[1]]; }
+      if (p.on) { const P0 = d.pts.find((q) => q.o.c === d.target).o.P[0], [x, y] = p.pip ? app.pipettePose(d.target, v, p.pip, d.tip[0]) : app.pourPose(d.target, v.c, p.side, app.world.pourTilt(el, p.side)); goal = [x - P0[0], y - P0[1]]; }
       this.dirty = true;
     }
     if (!d.easing || (d.pour?.on && d.shown && Math.hypot(goal[0] - d.shown[0], goal[1] - d.shown[1]) < 0.12)) return; const s = d.shown || [d.dx || 0, d.dy || 0], k = 1 - Math.exp(-dt / 0.07), x = s[0] + (goal[0] - s[0]) * k, y = s[1] + (goal[1] - s[1]) * k;
@@ -1343,7 +1347,8 @@ class Editor {
       if (el.drip.rate * sp > 90) g.line(x, y, x, y1, col, clamp(Math.sqrt(el.drip.rate * sp) * 0.16, 1.4, 4)); else { const n = clamp(el.drip.rate * sp / 3, 0.7, 7), L = Math.max(0.5, y1 - y); for (let i = 0; i < Math.ceil(L / 8) + 1; i++) { const u = (now * n * 0.6 + i * 0.37) % 1; ctx.beginPath(); ctx.arc(x, y + 0.15 + u * u * (L - 0.15), 0.17, 0, 7); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = 'rgba(80,110,150,0.6)'; ctx.lineWidth = 0.04; ctx.stroke(); } }
     }
     const p = w.pouring, a = p?.to && w.els.get(p.from), b = p?.to && w.els.get(p.to);
-    if (a?.mix && b?.mix && (a.mix.V > 1e-6 || Object.keys(a.mix.s).length)) { const [mx, my, r] = a.d.mouth(a.c), H = a.c.y - my, py = a.c.y - H * 0.7, k = a.tilt || 0, [ux, uy] = turnBy(p.side * r, -H * 0.3, (k * 180) / Math.PI), x = mx + ux, y = py + uy, y1 = top(b); if (p.runs && y1 > y) { ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + p.side * 0.5, y + 0.3, x + p.side * 0.6, y1); ctx.strokeStyle = a.mix.V > 1e-6 ? color(a) : Chem.solids[Object.keys(a.mix.s)[0]].col; ctx.lineWidth = 0.18 + 0.4 * p.rate; if (!(a.mix.V > 1e-6)) ctx.setLineDash([0.3, 0.35]); ctx.stroke(); ctx.setLineDash([]); } }
+    if (p?.pip) { if (a?.mix && b?.mix && p.runs && top(b) > a.c.y) g.line(a.c.x, a.c.y, a.c.x, top(b), color(a), 3); }
+    else if (a?.mix && b?.mix && (a.mix.V > 1e-6 || Object.keys(a.mix.s).length)) { const [mx, my, r] = a.d.mouth(a.c), H = a.c.y - my, py = a.c.y - H * 0.7, k = a.tilt || 0, [ux, uy] = turnBy(p.side * r, -H * 0.3, (k * 180) / Math.PI), x = mx + ux, y = py + uy, y1 = top(b); if (p.runs && y1 > y) { ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + p.side * 0.5, y + 0.3, x + p.side * 0.6, y1); ctx.strokeStyle = a.mix.V > 1e-6 ? color(a) : Chem.solids[Object.keys(a.mix.s)[0]].col; ctx.lineWidth = 0.18 + 0.4 * p.rate; if (!(a.mix.V > 1e-6)) ctx.setLineDash([0.3, 0.35]); ctx.stroke(); ctx.setLineDash([]); } }
   }
   /** What the instruments read, beside them. */
   drawReadings(g, comps, elOf) {
@@ -1577,12 +1582,12 @@ class Editor {
     // (drawn once: kept in ordinary memory, where it outlives a restart of the browser's graphics process)
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const c = { id: '_icon', type, x: 0, y: 0, rot: 0, q: ICON_POINTS[type] || newPoints(type), props: { ...defaultProps(type), ...(ICON_PROPS[type] || {}), } };
-    const b = boxOf(c), bw = b[2] - b[0], bh = b[3] - b[1];
+    const icon = TYPES[type].icon, b = icon ? icon.box : boxOf(c), bw = b[2] - b[0], bh = b[3] - b[1];
     const s = Math.min((W - 6) / bw, (H - 6) / bh, 14);
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - ((b[0] + b[2]) / 2) * s), dpr * (H / 2 - ((b[1] + b[3]) / 2) * s));
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const g = makeG(ctx, colors, { lw: Math.max(0.08, 1.4 / s) });
-    TYPES[type].draw(g, c, pointsOf(c), null);
+    if (icon) icon.draw(g); else TYPES[type].draw(g, c, pointsOf(c), null);
   }
 
   /** A small preview of a scene (stickers, gallery thumbnails). */

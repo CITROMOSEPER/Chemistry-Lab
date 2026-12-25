@@ -775,10 +775,25 @@ class App {
     const el = this.elOf(c), w = this.world; if (!this.running || !w || !el?.mix || c.type === 'burette' || c.type === 'funnel' || (c.props.cork && !el.popped)) return null;
     if (!keep && !(el.mix.V > 1e-6 || Object.keys(el.mix.s).length)) return null; let best = null, d = Infinity;
     for (const v of w.vessels()) {
-      if (v === el || v.c.type === 'burette' || (v.c.props.cork && !v.popped)) continue; const [mx, my] = mouthOf(v.c), half = Math.max(...profile(v.c).map((q) => q[1])), more = v.c.id === keep ? 0.8 : 0, up = Math.max(0, my - y), side = Math.abs(x - mx);
+      if (v === el || v.d.tool || v.c.type === 'burette' || (v.c.props.cork && !v.popped)) continue; const [mx, my] = mouthOf(v.c), half = Math.max(...profile(v.c).map((q) => q[1])), more = v.c.id === keep ? 0.8 : 0, up = Math.max(0, my - y), side = Math.abs(x - mx);
       if (side > half + 0.4 + more || y > v.c.y + 0.5 + more || up > 20 + more) continue; const q = up + 0.3 * side; if (q < d) { d = q; best = v.c.id; }
     }
     return best;
+  }
+  /** What a pipette goes into with its tip at (x, y) and the mouse at (mx, my): the vessel its tip is in (or just above), else the one the mouse is on. */
+  pipetteTarget([x, y], [mx, my], keep = null) {
+    const w = this.world; if (!this.running || !w) return null; let best = null, d = Infinity;
+    for (const v of w.standing()) {
+      if (v.c.type === 'burette' || (v.c.props.cork && !v.popped)) continue; const [vx, top, r] = mouthOf(v.c), half = Math.max(...profile(v.c).map((q) => q[1])) + (v.c.id === keep ? 0.8 : 0), more = v.c.id === keep ? 0.8 : 0;
+      const tip = Math.abs(x - vx) < half + 0.3 && y > top - 1.5 - more && y < v.c.y + 1 + more, hand = Math.abs(mx - vx) < half && my > top - 0.5 - more && my < v.c.y + 0.5 + more; if (!tip && !hand) continue;
+      const q = (tip ? 0 : 100) + r + 0.1 * Math.abs((tip ? x : mx) - vx); if (q < d) { d = q; best = v.c.id; }
+    }
+    return best;
+  }
+  /** Where a pipette's tip is held in vessel v: under the surface to draw up (going down with it), over it to let out. x: where the hand has it. */
+  pipettePose(c, v, pip, x) {
+    const [mx, my, r] = mouthOf(v.c), room = Math.max(0, r - profile(c)[2][1] - 0.1), s = this.world.surface(v);
+    return [clamp(x, mx - room, mx + room), pip === 'in' ? s + Math.min(1.2, 0.7 * (v.c.y - s)) : Math.min(my + 2, s - 0.6)];
   }
   /** Where vessel c is held to pour into `to`, tilted by k, its body on the other side: its (x, y). No part of it is in the vessel. */
   pourPose(c, to, side, k) {
@@ -788,7 +803,7 @@ class App {
     return [x, py - lift + 0.7 * H];
   }
   /** Begin to pour from c by hand ({ to, side }), or stop (null). */
-  pourHand(c, p = null) { if (this.world) this.world.pouring = c && p ? { from: c.id, to: p.to, side: p.side, rate: 0.8 } : null; this.editor.dirty = true; }
+  pourHand(c, p = null) { if (this.world) this.world.pouring = c && p ? { from: c.id, to: p.to, side: p.side, rate: 0.8, ...(p.pip ? { pip: p.pip } : {}) } : null; this.editor.dirty = true; }
 
   runPressed() { this.setRunning(!this.running); }
   setRunning(on) {

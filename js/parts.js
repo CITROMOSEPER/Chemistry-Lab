@@ -47,11 +47,14 @@ const SHAPES = {
   bottle: { of: 250, p: [[0, 2.9], [0.3, 3.1], [8.2, 3.1], [9.4, 1.9], [9.9, 1.4], [12, 1.4]] }, burette: { of: 50, p: [[0, 0.2], [0.7, 0.76], [28.2, 0.76]] }, funnel: { of: 60, p: [[0, 0.35], [4.6, 3.6]] },
 };
 const shapes = new Map();
+/* A pipette: a straight tube with lines, as long for every size; the smallest one that holds the set amount is taken. */
+const PIPETTES = [1, 2, 5, 10, 25, 50], pipetteSize = (c) => PIPETTES.find((s) => s >= c.props.vol - 1e-9) || 50;
+const pipetteShape = (mL) => { const r = Math.sqrt(mL / (Math.PI * 20)); return { of: mL, p: [[0, 0.06], [1.8, r], [24, r]] }; };
 /** The inside of a vessel, how much is under every height, and what it holds (mL). */
 function shapeOf(c) {
-  const key = c.type + (c.props.size || ''); let s = shapes.get(key);
+  const pip = c.type === 'pipette' && pipetteSize(c), key = c.type + (pip || c.props.size || ''); let s = shapes.get(key);
   if (!s) {
-    const { of, p } = SHAPES[c.type], k = c.type === 'burette' ? 1 : Math.cbrt((+c.props.size || of) / of), prof = p.map(([h, r]) => [h * k, r * k]), vol = [0];
+    const { of, p } = pip ? pipetteShape(pip) : SHAPES[c.type], k = pip ? 1 : c.type === 'burette' ? 1 : Math.cbrt((+c.props.size || of) / of), prof = p.map(([h, r]) => [h * k, r * k]), vol = [0];
     for (let i = 1; i < prof.length; i++) { const [a, r] = prof[i - 1], [b, q] = prof[i]; vol.push(vol[i - 1] + (Math.PI / 3) * (b - a) * (r * r + r * q + q * q)); }
     shapes.set(key, s = { prof, vol, k });
   }
@@ -110,7 +113,7 @@ const hashOf = (i) => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; retur
 function drawInside(g, c, el, tilt) {
   const ctx = g.ctx, { prof, k } = shapeOf(c), m = el?.mix, H = prof[prof.length - 1][0], now = el?.world?.still ? 0 : performance.now() / 1000;
   if (!el) {                                  // (an icon: a little of something blue)
-    if (!['cylinder', 'beaker', 'flask', 'round', 'tube', 'bottle', 'burette', 'dish'].includes(c.type)) return; ctx.save(); pathOf(ctx, prof, H * 0.42); ctx.fillStyle = g.print ? '#e6e6ea' : 'rgba(10,132,255,0.45)'; ctx.fill(); ctx.restore(); return;
+    if (!['cylinder', 'beaker', 'flask', 'round', 'tube', 'bottle', 'burette', 'pipette', 'dish'].includes(c.type)) return; ctx.save(); pathOf(ctx, prof, H * 0.42); ctx.fillStyle = g.print ? '#e6e6ea' : 'rgba(10,132,255,0.45)'; ctx.fill(); ctx.restore(); return;
   }
   const V = m.V * 1000, Vs = m.Vs * 1000, wet = V > 0.02, rMid = radiusAt(prof, level(c, V + Vs) * 0.5), fx = el.fx || {};
   let surf = level(c, V + Vs * (wet ? 1 : 1.7)); const lean = Math.abs(tilt), tilted = lean > 0.02, slip = clamp(lean - 0.5, 0, 9), slid = [];       // (solids slide only when it is steeper than their heap)
@@ -239,6 +242,24 @@ vessel({
     w.move(el, to, v); el.drip = { to, rate: p.rate };
   },
   measures: [{ key: 'out', label: 'Let out', unit: 'mL', get: (el) => el.given || 0 }, { key: 'V', label: 'Liquid', unit: 'mL', get: (el) => el.mix.V * 1000 }],
+});
+/* A pipette draws up its set amount from a vessel and lets all of it out into another, by hand (the editor's handMove, the world's pipetteTick). */
+vessel({
+  type: 'pipette', name: 'Pipette', cat: 'Glassware', tool: true, lip: 0.02, desc: 'Measures out a set amount. While it runs, hold its tip in a liquid: it draws it up. Then hold it over another vessel: it lets it out',
+  props: [{ key: 'vol', label: 'Draws up', unit: 'mL', def: 10, min: 0.05, max: 50, tip: 'How much liquid it takes in at once' }, ...CONTENTS(0).map((p) => ({ ...p, hidden: true }))],
+  extra: () => [0.9, 4, 0.9, 0], also: (c, x, y, r) => Math.abs(x - c.x) < 0.95 + r && y > c.y - 28.2 - r && y < c.y - 23.6, label: () => '',
+  // (as it is, it would be a mere line in the dock: there it is short and thick, and held aslant)
+  icon: { box: [-4.6, -4.8, 4.6, 4.8], draw(g) {
+    const ctx = g.ctx; ctx.save(); ctx.rotate(0.7); const tube = (x) => { x.moveTo(-0.75, -1.6); x.lineTo(-0.75, 3.6); x.lineTo(-0.2, 5.8); x.lineTo(0.2, 5.8); x.lineTo(0.75, 3.6); x.lineTo(0.75, -1.6); x.closePath(); };
+    ctx.save(); ctx.beginPath(); tube(ctx); ctx.clip(); ctx.fillStyle = g.print ? '#e6e6ea' : 'rgba(10,132,255,0.45)'; ctx.fillRect(-1, 1, 2, 5); ctx.restore(); g.shape(tube, g.fg, null);
+    g.shape((x) => { x.moveTo(-0.95, -1.6); x.bezierCurveTo(-2.3, -3, -1.7, -5.8, 0, -5.8); x.bezierCurveTo(1.7, -5.8, 2.3, -3, 0.95, -1.6); x.closePath(); }, g.fg, g.print ? '#ddd' : '#c8453b'); ctx.restore();
+  } },
+  over(g, c, prof, el) {
+    const size = pipetteSize(c), r = prof[2][1], ink = g.print ? g.fg : g.muted; for (let i = 1; i <= 20; i++) { const h = level(c, (size * i) / 20), big = i % 4 === 0; g.line(r, -h, r - Math.min(r * 1.2, big ? 0.6 : 0.35), -h, ink, 0.5); if (big && el) g.text(String(+((size * i) / 20).toPrecision(3)), r + 0.55, -h, { size: 0.55, color: ink }); }
+    if (el) { const h = level(c, c.props.vol); g.line(-r - 0.45, -h, r, -h, g.print ? g.fg : '#ff3b30', 1.3); }                    // (as far as it draws)
+    g.shape((x) => { x.moveTo(-r - 0.1, -23.4); x.lineTo(-r - 0.1, -24.3); x.bezierCurveTo(-1.15, -25, -1.15, -28, 0, -28); x.bezierCurveTo(1.15, -28, 1.15, -25, r + 0.1, -24.3); x.lineTo(r + 0.1, -23.4); x.closePath(); }, g.fg, g.print ? '#ddd' : '#c8453b');
+    if (el) { const has = el.mix.V > 1e-9; g.text(fmtQ(has ? el.mix.V * 1000 : c.props.vol, 'mL', 3), 0, -28.9, { size: 0.85, color: has || g.print ? g.fg : g.muted }); }                    // (what is in it, or what it will draw up)
+  },
 });
 vessel({
   type: 'funnel', name: 'Filter funnel', cat: 'Glassware', desc: 'Pour into it: the solid stays on the paper, the liquid runs through into what stands below', lip: 0.15, props: [{ key: 'paper', label: 'Filter paper', type: 'bool', def: true }, ...CONTENTS(0).map((p) => ({ ...p, hidden: true }))],
@@ -431,7 +452,7 @@ const readout = (c, el, w) => (TYPES[c.type].measures || []).filter((m) => m.key
 
 /* The order the parts are listed in, whatever order they are written in above. */
 (function orderTypes() {
-  const order = ['beaker', 'flask', 'round', 'tube', 'bottle', 'cylinder', 'burette', 'funnel', 'dish', 'crucible', 'bench', 'stand', 'tripod', 'burner', 'plate', 'gastube', 'condenser', 'syringe', 'splint',
+  const order = ['beaker', 'flask', 'round', 'tube', 'bottle', 'cylinder', 'burette', 'pipette', 'funnel', 'dish', 'crucible', 'bench', 'stand', 'tripod', 'burner', 'plate', 'gastube', 'condenser', 'syringe', 'splint',
     'thermo', 'balance', 'phmeter', 'conduct', 'spectro', 'paper', 'loop', 'closeup', 'sheet', 'supply', 'electrode', 'bridge', 'wire', 'lamp', 'meter'], all = Object.values(TYPES), at = (d) => (order.indexOf(d.type) + 1 || 999);
   for (const d of all) delete TYPES[d.type]; for (const d of all.sort((a, b) => at(a) - at(b))) TYPES[d.type] = d;
 })();
