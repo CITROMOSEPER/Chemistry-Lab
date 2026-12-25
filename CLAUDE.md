@@ -31,6 +31,9 @@ in the same order). A new or changed text gets its translations in all thirteen 
 - `js/data.js` holds the numbers, `js/chem.js` the laws, `js/world.js` the bench. A new substance, complex or solid goes into `data.js`, on the shelf (`SHELF`) if it can be chosen, and gets
   a line in `docs/data.md` if its source is another one than those there. `python tests/run.py chem` checks that every equation is balanced.
 - What reacts is only what is listed. Never make up a reaction or a constant: leave it out.
+- What is known to happen in reality but isn't modeled goes into `UNMODELED`, `ROUGH` or `UNHEATED` in `data.js`: the app then says so (`gaps` in `chem.js`). A new substance gets its
+  lines there; a reaction that is added loses them.
+- Write `H` on the left of a reaction only if it takes acid: such a reaction stops when the free acid is used up (`kinetics`).
 - Not on the shelf, and no reaction for: explosives, chemical weapons, ways to make poisonous gases, drugs.
 - A mix counts components (`COMP`); what they make at once (`SPEC`) is solved, never stored. Mass is kept because every formation is balanced; heat, because temperature follows from the heats of
   formation (`warm`). Change what is in a mix only inside `warm`, `pour`, `part` or before `solve`.

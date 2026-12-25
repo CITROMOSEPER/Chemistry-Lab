@@ -110,20 +110,44 @@ const REACT = [
   { eq: 'H2O2 + 2 I + 2 H = I2 + 2 W', r: (c) => (0.0115 + 0.175 * c('H')) * c('H2O2') * c.t('I') * Math.min(1, c('H') * 1e4), Ea: 53 },
   { eq: 'S2O8 + 2 I = I2 + 2 SO4', r: (c) => 3e-3 * c('S2O8') * c.t('I'), Ea: 51 },
   { eq: 'Fe3 + 1 I = Fe2 + 0.5 I2', r: (c) => 20 * c.t('Fe3') * c.t('I'), Ea: 45 }, { eq: 'Cu + 2 I = CuI + 0.5 I2', r: (c) => 30 * c('Cu') * c.t('I'), Ea: 40 }, { eq: 'Cl2 + 2 I = I2 + 2 Cl', r: (c) => 1e4 * c('Cl2') * c.t('I'), Ea: 10 }, { eq: 'Cl2 + 2 Fe2 = 2 Fe3 + 2 Cl', r: (c) => 100 * c('Cl2') * c('Fe2'), Ea: 30 },
-  { eq: '2 Fe2 + 0.5 O2 + 2 H = 2 Fe3 + W', r: (c) => 2e13 * c('Fe2') * c('O2') * Math.min(1e-8, c('OH') ** 2) , Ea: 30 },
+  { eq: '2 Fe2 + 0.5 O2 + W = 2 Fe3 + 2 OH', r: (c) => 2e13 * c('Fe2') * c('O2') * Math.min(1e-8, c('OH') ** 2) , Ea: 30 },
   { eq: 'I2 + SO3 + W = 2 I + SO4 + 2 H', r: (c) => 5e4 * c.t('I2') * c.t('SO3'), Ea: 10 },
   // hydrogen peroxide falls apart: by itself hardly, with a catalyst fast
   { eq: 'H2O2 = W + 0.5 O2', r: (c) => c('H2O2') * (2e-8 + 0.0115 * c.t('I') * 1 + 0.03 * c.t('Fe3')), Ea: 56 }, { eq: 'H2O2 = W + 0.5 O2', near: 'MnO2', r: (c) => 1.2e-5 * c('H2O2'), Ea: 45 },
   // sulfur out of thiosulfate
   { eq: 'S2O3 + 2 H = S_s + SO2 + W', r: (c) => 0.12 * c('S2O3') * Math.min(1, c('H') * 8 + 0.04) * (c('H') > 1e-5 ? 1 : 0), Ea: 55 },
   // carbon compounds
-  { eq: 'Suc + W = Glu + Fru', r: (c) => 1.9e-4 * c('H') * c('Suc'), Ea: 108 }, { eq: 'HAc + EtOH = EtOAc + W', r: (c) => (1e-7 + 6e-5 * c('H')) * (c('HAc') * c('EtOH') - (c('EtOAc') * c.w) / 4), Ea: 59, both: 1 }, { eq: 'EtOAc + OH = Ac + EtOH', r: (c) => 0.11 * c('EtOAc') * c('OH'), Ea: 47 }, { eq: 'Cv + OH = Cvo', r: (c) => 0.2 * c('Cv') * c('OH'), Ea: 60 },
+  { eq: 'Suc + W = Glu + Fru', r: (c) => 1.9e-4 * c('H') * c('Suc'), Ea: 108 }, { eq: 'HAc + EtOH = EtOAc + W', r: (c) => (1e-7 + 6e-5 * c('H')) * (c('HAc') * c('EtOH') - (c('EtOAc') * c.w) / 4), Ea: 59 }, { eq: 'EtOAc + OH = Ac + EtOH', r: (c) => 0.11 * c('EtOAc') * c('OH'), Ea: 47 }, { eq: 'Cv + OH = Cvo', r: (c) => 0.2 * c('Cv') * c('OH'), Ea: 60 },
   // with heat alone. At 25 °C they stand still; k is per second at `at` (°C)
   { eq: 'CaCO3 = CaO + CO2_g', dry: 'CaCO3', k: 0.02, at: 850, Ea: 190 }, { eq: 'CuSO5 = CuSO4 + 5 W_g', dry: 'CuSO5', k: 0.02, at: 150, Ea: 80 }, { eq: '2 NaHCO3 = Na2CO3 + CO2_g + W_g', dry: 'NaHCO3', k: 0.01, at: 150, Ea: 100 }, { eq: 'CuCO = 2 CuO + CO2_g + W_g', dry: 'CuCO', k: 0.02, at: 290, Ea: 130 }, { eq: 'CuOH2 = CuO + W', dry: 'CuOH2', k: 0.02, at: 80, Ea: 90, wet: 1 }, { eq: 'MgOH = MgO + W_g', dry: 'MgOH', k: 0.01, at: 380, Ea: 140 }, { eq: 'CaOH = CaO + W_g', dry: 'CaOH', k: 0.01, at: 550, Ea: 150 },
   { eq: 'CaO + W = CaOH', on: 'CaO', r: () => 5e-5, Ea: 20 }, { eq: 'MgO + 2 H = Mg + W', on: 'MgO', r: (c) => 5e-6 * c('H'), Ea: 40 }, { eq: 'ZnO + 2 H = Zn + W', on: 'ZnO', r: (c) => 5e-6 * c('H'), Ea: 40 },
   // burning, in the air there is
   { eq: 'Mg_s + 0.5 O2_g = MgO', burn: 'Mg_s', from: 550, k: 0.25, light: 1 }, { eq: '2 Cu_s + O2_g = 2 CuO', burn: 'Cu_s', from: 400, k: 0.01 }, { eq: 'C_s + O2_g = CO2_g', burn: 'C_s', from: 450, k: 0.01 }, { eq: 'CuO + H2_g = Cu_s + W_g', burn: 'CuO', from: 200, k: 0.02 }, { eq: '2 CuO + C_s = 2 Cu_s + CO2_g', dry: 'CuO', with: 'C_s', k: 0.01, at: 700, Ea: 150 },
 ];
+
+/* What happens in reality but not here: the app says so instead of letting it look as if nothing happened. Each: what must be there together, "a|b" for one or
+   the other, with > or < its least or most (mol/L; T: °C): what has < and T is a condition only and isn't shown. Without a number: 3e-4 mol/L, or any of a solid.
+   Metal ions, and what water makes (H, OH, AgA2), count as they are free in the water; the rest with all it is bound in. A * counts a metal's hydroxide too. */
+const UNMODELED = [
+  // metals
+  'Cu_s|Ag_s|Pb_s|Ni_s + H>0.5 + NO3>0.1', 'Cu_s + H>0.01 + H2O2>0.05', 'Cu_s|Zn_s|Fe_s|Mg_s + S2O8', 'Cu_s|Zn_s|Fe_s|Mg_s + H>0.05 + CrO4', 'Cu_s|Zn_s|Fe_s|Mg_s + H>0.05 + MnO4', 'Mg_s|Al_s|Zn_s|Ni_s|Pb_s + Fe3',
+  'Mg_s|Al_s|Fe_s|Cu_s|Ag_s + I2', 'Zn_s + OH>0.5', 'Mg_s + Zn|Mn|Co|Cr3', 'Zn_s + Co|Cr3', 'Na_s + EtOH>12',
+  // oxidants and what they oxidize
+  'MnO4 + S2O3', 'MnO4 + EtOH>0.01', 'MnO4 + Glu|Fru|Suc', 'MnO4 + H>0.01 + Br|SCN|Cit', 'MnO4 + H>0.1 + Cl>0.1', 'MnO4 + Mn + H<1e-4', 'MnO4 + I|H2O2 + H<1e-5', 'MnO4 + FeOH2',
+  'CrO4 + H>0.01 + I|SO3|H2O2|Ox|S2O3', 'CrO4 + H>0.1 + EtOH>0.01', 'CrO4 + H>0.1 + Glu|Fru|Suc + T>40', 'S2O8 + Fe2|SO3', 'H2O2 + Fe2|SO3|MnOH|FeOH2', 'H2O2 + CrOH + OH>0.01', 'FeOH2|MnOH|CoOH + O2>1e-6', 'I2 + OH>1e-3',
+  'Fe3 + SO3|S2O3', 'Cl2 + Br|SO3|S2O3|SCN', 'Cl2 + OH>1e-5', 'Ag + Fe2', 'AgA2 + Glu|Fru', 'CuOH2 + Glu|Fru + T>50', 'Cu + S2O3|SO3', 'Fe2 + H>1 + NO3>0.5 + T>50', 'MnO2 + H>0.01 + Ox|Fe2|SO3|I', 'MnO2 + H>4 + Cl>4',
+  // solids and complexes that aren't in the lists above
+  'Ag|Cu + SCN', 'Ag|Cu|Pb|Zn|Ni|Co + Ox + H<0.01', 'Sr|Ba|Mn|Fe2 + Ox>3e-3 + H<0.01', 'Sr>0.01 + CrO4>0.01 + H<1e-5', 'Zn*|Cu*|Mn*|Ni*|Co*|Fe2* + PO4>1e-3 + H<1e-5', 'Mg>0.01|Ba|Sr + PO4>1e-3 + H<1e-5', 'Fe3*|Al*|Pb* + PO4>1e-3 + H<0.01', 'Ni*|Co* + CO3>1e-3 + H<1e-6',
+  'Ba|Ca|Sr|Pb|Ag + SO3 + H<1e-4', 'Pb + S2O3', 'Ba>0.05 + S2O3>0.05', 'Pb>0.02 + Br>0.02', 'Ag>0.03 + SO4>0.03', 'Ag>0.06 + Ac>0.06', 'Ni*|Co*|Pb*|Mn*|Fe2*|Al*|Ba|Sr + Y', 'Fe3 + Ox|Cit', 'Cu + Cl>2', 'Co + SCN>0.3', 'CoOH + NH3>0.1', 'CrOH + OH>0.1', 'St + H>0.1 + T>60',
+];
+/* What does react here, but in reality (also) in another way. */
+const ROUGH = ['Zn_s|Mg_s|Fe_s + H>0.5 + NO3>0.1'];
+/* Solids that heat changes in reality (from about so many °C), but not here. */
+const UNHEATED = {
+  KMnO4: 240, KNO3: 400, AgNO3: 440, PbNO: 470, K2Cr2O7: 500, K2S2O8: 100, NH4Cl: 335, I2_s: 80, OxA: 110, CitA: 175, Sug: 170, EDTA: 240, NaAc: 330, Na_s: 120, S_s: 250, Zn_s: 500, Fe_s: 500, MnO2: 535, CuSO4: 600, CaSO4: 150, CaOx: 200,
+  Na2S2O3: 100, MgSO4: 150, CoCl2: 110, BaCl2: 110, NiSO4: 110, ZnSO4: 100, FeSO4: 100, MnSO4: 200, FeCl3: 150, AlCl3: 150, SrCl2: 100, ZnCO3: 300, PbCO3: 315, MnCO: 300, FeCO3: 300, Ag2CO3: 220, SrCO3: 1100, Ag2O: 280,
+  ZnOH2: 125, AlOH3: 250, FeOH3: 200, FeOH2: 150, NiOH: 230, CoOH: 170, MnOH: 140, CrOH: 250, PbOH: 145,
+};
 
 /* What can happen at an electrode: [oxidized + n e⁻ = reduced, n, E° (V), and how readily on: any metal, carbon, platinum (A/cm² at equilibrium)]. */
 const HALF = [

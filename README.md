@@ -26,7 +26,8 @@ and nothing to install: plain scripts, so it opens straight from disk and can be
 - **Measurements**: a table written by hand, by itself while it runs, or by going through a whole range; with its curve, a straight line, CSV, and the
   steps to do it by hand.
 - **64 examples**, those with measurements already done, from a titration to smelting copper; and set-ups as stickers.
-- **What it can't do** it leaves out: only the substances and reactions listed in `js/data.js`, no others are guessed. See [docs/data.md](docs/data.md) for the sources
+- **What it can't do** it leaves out: only the substances and reactions listed in `js/data.js`, no others are guessed. Where a well-known reaction
+  is missing (copper in nitric acid, say), it tells you that it isn't modeled. See [docs/data.md](docs/data.md) for the sources
   and the limits.
 - **Nova**, the AI that knows your scene (with your own key, Settings → AI): ask about the selected parts (Ask Nova in the
   selection bar) or the whole scene (menu → Nova, Ctrl B). It sees the scene and its live values, explains, reviews, and builds

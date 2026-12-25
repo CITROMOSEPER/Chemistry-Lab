@@ -59,6 +59,13 @@ function roundRate(r) {
   return +(best * 10 ** e).toPrecision(3);
 }
 
+/** What is said of what isn't modeled (Chem's gaps): over the list, and in passing. */
+const GAP_WORDS = {
+  none: ['These react in reality, but not in this app:', (t) => `Not modeled: ${t} react in reality, but not in this app`],
+  rough: ['These react in another way in reality:', (t) => `Modeled only roughly: ${t} react in another way in reality`],
+  heat: ['Heat changes these in reality, but not in this app:', (t) => `Not modeled: heat changes ${t} in reality, but not in this app`],
+};
+
 class App {
   constructor() {
     const saved = safeJSON(localStorage.getItem(LS_SETTINGS)) || {};
@@ -1797,15 +1804,22 @@ class App {
     for (const p of shown) if (!p.more) put(s1, p);
     if (d.actions) this.actions(host, d.actions.map(([label, fn]) => ['enter', label, () => { const el = this.elOf(c); Object.assign(c.props, fn(el)); this.commit(); this.refreshInspector(true); }, 'wide']));
     // What is in it now, and what goes on; then live values, each with a button that graphs it.
-    if (d.vessel) { const s = this.section(host, 'In it now'), box = document.createElement('div'), eq = document.createElement('div'); box.className = 'species'; eq.className = 'eqs'; box.dataset.l10n = eq.dataset.l10n = 'off'; s.appendChild(box); this.eqSec = this.section(host, 'What happens'); this.eqSec.appendChild(eq); this.speciesBox = { box, eq, id: c.id, sec: s }; } else this.speciesBox = null;
+    if (d.vessel) { const s = this.section(host, 'In it now'), box = document.createElement('div'), eq = document.createElement('div'); box.className = 'species'; eq.className = 'eqs'; box.dataset.l10n = eq.dataset.l10n = 'off'; s.appendChild(box); this.eqSec = this.section(host, 'What happens'); this.eqSec.appendChild(eq); const none = document.createElement('div'); none.className = 'eqs'; this.gapSec = this.section(host, 'Not modeled'); this.gapSec.appendChild(none); this.speciesBox = { box, eq, none, id: c.id, sec: s }; } else this.speciesBox = null;
     if (d.measures) this.valueRows(this.section(host, 'Live values'), c.id, d.measures, () => { const el = this.elOf(c); return el && this.world ? d.measures.map((m) => fmtQ(m.get(el, this.world), m.unit, m.key === 'T' ? 4 : 3)) : []; });
     this.showSpecies();
   }
   showSpecies() {
-    const q = this.speciesBox; if (!q?.box.isConnected) return; const m = this.world?.els.get(q.id)?.mix; if (!m) return;
+    const q = this.speciesBox; if (!q?.box.isConnected) return; const el = this.world?.els.get(q.id), m = el?.mix; if (!m) return;
+    const G = this.world.gaps(el), gk = G.map((g) => g.kind + g.text).join();
+    if (gk !== q.gaps) { q.gaps = gk; this.gapSec.hidden = !G.length; q.none.innerHTML = Object.entries(GAP_WORDS).map(([kind, [say]]) => { const L = G.filter((g) => g.kind === kind).slice(0, 5); return L.length ? `<p>${say}</p>` + L.map((g) => `<div data-l10n="off">${escapeHtml(g.text)}</div>`).join('') : ''; }).join(''); }
     const L = m.list().filter((x) => x.solid ? x.g > 1e-5 : x.c > ((x.key === 'N2' || x.key === 'O2') ? 3e-4 : 1e-7)).slice(0, 12), key = L.map((x) => x.key + (x.solid ? x.g.toPrecision(3) : x.c.toPrecision(3))).join() + [...m.seen.keys()].join(); if (key === q.key) return; q.key = key;
     q.sec.hidden = !L.length; q.box.innerHTML = L.map((x) => `<span>${escapeHtml(x.solid ? `${x.key === 'ice' ? this.t('Ice') : x.text} ↓` : Chem.all[x.key].name ? this.t(x.text) : x.text)}</span><b>${escapeHtml(x.solid ? fmtQ(x.g, 'g') : fmtQ(x.c, 'mol/L'))}</b>`).join('');
     const E = [...m.seen.keys()]; this.eqSec.hidden = !E.length; q.eq.innerHTML = E.slice(-5).map((e) => `<div>${escapeHtml(e)}</div>`).join('');
+  }
+  /** While it runs: says once of each thing that would happen in reality, but isn't modeled, that it isn't. */
+  tellGaps() {
+    const w = this.world; if (!this.running || !w || w.error) return; const told = (w.told ||= new Set());
+    for (const v of w.vessels()) { const G = w.gaps(v).filter((g) => !told.has(v.c.id + g.kind + g.text)); if (!G.length) continue; for (const g of G) told.add(v.c.id + g.kind + g.text); this.toast(GAP_WORDS[G[0].kind][1](G[0].text), null, null, 7000); }
   }
   /** Rows of values that keep up with the motion: a name, the value, and a button for the graph. */
   valueRows(sec, id, list, read) {
@@ -1857,7 +1871,7 @@ class App {
   updateLive() {
     $('#clock').textContent = fmtTime(this.world?.t || 0);
     this.showRealSpeed();
-    this.showSpecies();
+    this.showSpecies(); this.tellGaps();
     const lr = this.liveRows;
     if (!lr || !this.settings.inspector) return;
     lr.read().forEach((v, i) => { const b = lr.box.children[i]?.querySelector('b'); if (b && b.textContent !== v) b.textContent = v; });

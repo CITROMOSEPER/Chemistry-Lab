@@ -18,7 +18,7 @@ class ChemWorld {
   copyState(o) {
     this.t = o.t;
     for (const [id, el] of this.els) { const q = o.els.get(id); if (!q || q.key !== el.key) continue; for (const k of ['mix', 'gas', 'given', 'dep', 'fx', 'popped', 'drip', 'hold', 'V0', 'lit', 'soot', 'made', 'Th', 'tilt']) if (q[k] !== undefined) el[k] = q[k]; }
-    this.pouring = o.pouring; this.arrange();
+    this.pouring = o.pouring; this.told = o.told; this.arrange();
   }
   /** A vessel with what its contents say. */
   fill(el) {
@@ -130,6 +130,8 @@ class ChemWorld {
     }
     if (deep) { m.solve(); b.fx.tube = { at: tip, till: this.t + 0.4, rate: clamp((t.flow || 0) * 4e3, 0.3, 8) }; }
   }
+  /** What would happen in a vessel in reality, but isn't modeled (Chem's gaps), its electrodes included. */
+  gaps(v) { const E = []; for (const e of this.els.values()) if (e.d.type === 'electrode' && e.in === v) E.push(e.c.props.mat); return v.mix.gaps(E); }
   /** Something liquid leaves a vessel: into another, or onto the bench (gone). */
   move(from, to, mL, solidsToo = 0) {
     const V = from.mix.V * 1000; let k = V > 1e-6 ? Math.min(1, mL / V) : 0;

@@ -1,7 +1,8 @@
 // Every example: it is put together right, runs for a while, and nothing in it goes wild.
 async function runTests() {
   const out = [];
-  for (const ex of EXAMPLES) {
+  for (const [n, ex] of EXAMPLES.entries()) {
+    if (n % OF !== WHICH) continue;
     const bad = []; let d; try { d = ex.build(); } catch (e) { out.push({ ok: false, name: ex.name, got: e.message, want: 'built' }); continue; }
     const ids = d.components.map((c) => c.id); if (new Set(ids).size !== ids.length) bad.push('two parts of one id');
     for (const c of d.components) { const T = TYPES[c.type]; if (!T) { bad.push('no part ' + c.type); continue; } for (const k in c.props) if (!T.props.some((p) => p.key === k)) bad.push(`${c.type} has no ${k}`); for (const p of T.props) { const v = c.props[p.key]; if (v !== undefined && ((p.min !== undefined && v < p.min) || (p.max !== undefined && v > p.max) || (p.type === 'select' && !p.options.includes(v)))) bad.push(`${c.type}: ${p.key} can't be ${v}`); } for (const r of c.props.mix || []) if (!SHELF[r.s] || !SHELF[r.s].u.includes(r.u) || (r.u === 'M' && r.a > Chem.mostOf(r.s) + 1e-9)) bad.push(`${r.s} ${r.a} ${r.u}`); }

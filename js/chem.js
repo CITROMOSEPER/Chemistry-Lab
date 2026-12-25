@@ -49,6 +49,8 @@ const Chem = (() => {
     }
     return { ...r, i, L, Q, d, sd, g, text: eqText(L, Q) };
   });
+  /* What isn't modeled, read: { kind, need: [[{ k, min, most, all: with its hydroxide }, … or], … and] } */
+  const missing = [[UNMODELED, 'none'], [ROUGH, 'rough']].flatMap(([L, kind]) => L.map((s) => ({ kind, need: s.split(' + ').map((p) => p.split('|').map((w) => { const [, k, star, sign, v] = w.match(/^(\w+)(\*?)(?:([<>])(.+))?$/); return { k, all: !!star, min: sign === '>' ? +v : 3e-4, most: sign === '<' ? +v : 0 }; })) })));
   function eqText(L, Q, arrow = '→') {
     // (whole numbers: 2 H₂O₂ → 2 H₂O + O₂)
     let k = 1; for (const q of [1, 2, 3, 6]) if ([...L, ...Q].every(([n]) => Math.abs(n * q - Math.round(n * q)) < 1e-3)) { k = q; break; }
@@ -209,7 +211,8 @@ const Chem = (() => {
           let most = Infinity; const lim = v > 0 ? 1 : -1;
           for (const k in r.sd) if (r.sd[k] * lim < 0) most = Math.min(most, (this.s[k]?.n || 0) / -(r.sd[k] * lim));
           for (const k in r.d) if (r.d[k] * lim < 0 && k !== 'W' && k !== 'H') most = Math.min(most, Math.max(0, this.n[k] || 0) / -(r.d[k] * lim));
-          if (r.d.H * lim < 0 && !r.both) { const free = (this.c.H + (this.c.HSO4 || 0) + (this.c.HAc || 0) + (this.c.H2Ox || 0) + (this.c.HOx || 0) + (this.c.H3PO4 || 0) + (this.c.H3Cit || 0) + (this.c.HCrO4 || 0) + 2 * (this.c.Cr2O7 || 0) + (this.c.H2PO4 || 0)) * V; most = Math.min(most, free / -(r.d.H * lim)); }
+          if (r.d.H * lim < 0 && (lim > 0 ? r.L : r.Q).some((q) => q[1] === 'H')) {   // (only what takes acid itself: lye or water never runs out of H⁺)
+            const free = (this.c.H + (this.c.HSO4 || 0) + (this.c.HAc || 0) + (this.c.H2Ox || 0) + (this.c.HOx || 0) + (this.c.H3PO4 || 0) + (this.c.H3Cit || 0) + (this.c.HCrO4 || 0) + 2 * (this.c.Cr2O7 || 0) + (this.c.H2PO4 || 0)) * V; most = Math.min(most, free / -(r.d.H * lim)); }
           for (const k in r.g) if (r.g[k] * lim < 0) most = Math.min(most, (env.gas[k] || 0) / -(r.g[k] * lim));
           if (!(most > 1e-15)) continue;
           go.push([r, v, most]); h = Math.min(h, Math.max((0.12 * most) / Math.abs(v), dt / 24));
@@ -333,6 +336,21 @@ const Chem = (() => {
       const out = []; for (const k in this.c) if (this.c[k] > 1e-9 && k !== 'W') out.push({ key: k, text: label(k), c: this.c[k], n: this.c[k] * this.V });
       out.sort((a, b) => b.c - a.c); return [...Object.keys(this.s).map((k) => ({ key: k, text: label(k), solid: true, n: this.s[k].n, g: this.s[k].n * solids[k].M })), ...out];
     }
+    /** What would happen in reality with what is in it, but isn't modeled: [{ kind: 'none', 'rough' or 'heat', text }]. more: solids that stand in it (electrodes). */
+    gaps(more = []) {
+      const out = [], V = this.V, wet = V > 2e-5, T = this.T;
+      if (wet) for (const r of missing) {
+        const text = []; let ok = true;
+        for (const L of r.need) { const q = L.find((w) => (w.k === 'T' ? T > w.min : solids[w.k] && !w.all ? more.includes(w.k) || this.s[w.k]?.n > 1e-6 : w.most ? (this.c[w.k] || 0) < w.most : this.has(w) > w.min)); if (!q) { ok = false; break; } if (!q.most && q.k !== 'T') text.push(all[q.k].name || all[q.k].text); }
+        if (ok) out.push({ kind: r.kind, text: text.join(' + ') });
+      } else for (const k in this.s) if (T > UNHEATED[k] && this.s[k].n > 1e-6) out.push({ kind: 'heat', text: label(k) });
+      return out;
+    }
+    /** mol/L of something for `gaps`: metal ions and what water makes free, the rest with all it is bound in. */
+    has({ k, all: solidToo }) {
+      const c = this.c[k] || 0, q = comps[k]; if (!q || k === 'H' || q.z > 0) { let n = 0; if (solidToo) for (const s in this.s) if (/OH/.test(solids[s].f) && solids[s].nu?.[k] && Object.keys(solids[s].nu).every((x) => x === k || x === 'W' || x === 'H')) n += this.s[s].n * solids[s].nu[k]; return c + n / this.V; }
+      return Math.max(0, this.n[k] || 0) / this.V;
+    }
     /** S/m, from the ions' own conductivities. */
     get sigma() { let s = 0; for (const k in this.c) { const z = all[k].z; if (z) s += this.c[k] * (LAMBDA[k] ?? 55 * Math.abs(z)); } return (s * 0.1 * Math.exp(-0.6 * Math.sqrt(this.I || 0))) * (1 + 0.02 * (this.T - 25)); }
   }
@@ -382,5 +400,5 @@ const Chem = (() => {
   /** The most of it there can be in water at 20 °C, mol/L. */
   const mostOf = (s) => { const q = SHELF[s]; if (q.most) return q.most; const d = solids[q.as]; if (!d?.sol) return 1; const g = table(d.sol, 20); return +((g / d.M) / ((100 + g * 0.55) / 1000)).toPrecision(2); };
 
-  return { Mix, all, comps, specs, solids, gases, reacts, atoms, massOf, pretty, terms, eqText, label, stock, mostOf, psatW, bandSum, toRGB, LAMS, KELVIN, F, R, table, hex, lin };
+  return { Mix, all, comps, specs, solids, gases, reacts, missing, atoms, massOf, pretty, terms, eqText, label, stock, mostOf, psatW, bandSum, toRGB, LAMS, KELVIN, F, R, table, hex, lin };
 })();

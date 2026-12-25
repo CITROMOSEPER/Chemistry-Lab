@@ -66,6 +66,7 @@ const NovaScene = {
       const Q = Object.entries(m.s || {}).filter(([, q]) => q.n > 1e-9).map(([k, q]) => `${name(k)} ${(q.n * (Chem.solids[k]?.M || 18)).toPrecision(3)} g${q.susp > 0.5 ? ' (cloudy)' : ''}`), all = sumOf(el.gas || {}) || 1, G = Object.entries(el.gas || {}).filter(([k, v]) => v / all > 0.03 && k !== 'W').map(([k, v]) => `${name(k)} ${Math.round((v / all) * 100)} %`);
       if (m.wet && L.length) out.push('dissolved: ' + L.join(', ')); if (Q.length) out.push('solids: ' + Q.join(', ')); if (G.length && !(G.length === 2 && el.gas.N2 / all > 0.7)) out.push('gas over it: ' + G.join(', '));
       const seen = [...(m.seen || [])].filter(([, t]) => w.t - t < 5 * Math.max(1, app.scene.settings.rate)).slice(-6).map(([q]) => q); if (seen.length) out.push('going on: ' + seen.join('; '));
+      { const G = w.gaps(el); if (G.length) out.push(`happens in reality, but is NOT modeled by the app (tell the user; don't say they don't react): ` + G.slice(0, 6).map((g) => g.text + (g.kind === 'heat' ? ' when heated' : g.kind === 'rough' ? ' (modeled only roughly: it reacts in another way)' : '')).join('; ')); }
       if (el.popped) out.push('its stopper was blown out');
     } else if (el.gas) { const all = sumOf(el.gas); if (all > 1e-9) out.push('holds ' + Object.entries(el.gas).filter(([, v]) => v / all > 0.02).map(([k, v]) => `${Chem.all[k]?.text || k} ${Math.round((v / all) * 100)} %`).join(', ')); }
     return out;

@@ -25,5 +25,6 @@ here rather than copied from one of them; `tests/chem.js` compares what follows 
   rougher (a 0.1 mol/L aluminium chloride comes out about half a pH unit too high).
 - Volumes, densities and heat capacities of solutions are approximate. Mixing concentrated sulfuric acid with water is left out, with its heat.
 - A vessel is the same all through: no layers, no slow mixing. (The color round a falling drop and near an electrode is only drawn.)
-- Only what is listed reacts. Two substances that would do something else in reality do nothing here.
+- Only what is listed reacts. Two substances that would do something else in reality do nothing here. The well-known cases (copper in nitric acid, what heat does to
+  permanganate…) are listed in `UNMODELED`, `ROUGH` and `UNHEATED`, and the app says "Not modeled" when one comes up. That list can't be complete: without a message, a reaction may still be missing.
 - Left out on purpose: how to make explosives, chemical weapons or poisonous gases. Chlorine appears only at an electrode in salt water, as in every textbook.
