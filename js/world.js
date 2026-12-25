@@ -144,15 +144,19 @@ class ChemWorld {
   }
   /** How far a vessel is tilted to pour: until what is in it stands at the lip (dry solids: until they slide). */
   pourTilt(v, side) { const V = v.mix.V * 1000, Vs = v.mix.Vs * 1000; if (V + Vs < 1e-3) return v.tilt || 0; return side * (V > 1e-3 ? spillTilt(v.c, V + Vs) : Math.min(TILT_MOST, spillTilt(v.c, Vs * 1.7) + 0.4)); }
+  /** mL that may still be poured into a vessel: almost to its rim. */
+  fits(v) { return capacity(v.c) * 0.96 - (v.mix.V + v.mix.Vs) * 1000; }
+  isFull(v) { return this.fits(v) < 0.002 * capacity(v.c); }
   atLip(v, side) { return (v.tilt || 0) * side > this.pourTilt(v, side) * side - 0.012; }
-  /** Pouring by hand: this.pouring = { from, to (ids), rate 0–1 }. */
+  /** Pouring by hand: this.pouring = { from, to (ids), side, rate 0–1 }. It stops by itself (full) before the other one runs over; into a funnel it waits. */
   pourTick(dt) {
     const p = this.pouring; const fast = dt / Math.max(1, this.rate || 1);
-    for (const v of this.vessels()) { const d = (p?.from === v.c.id && p.to ? this.pourTilt(v, p.side) : 0) - (v.tilt || 0), most = Math.max(Math.abs(d) * Math.min(1, fast / 0.12), 1.5 * fast); v.tilt = (v.tilt || 0) + clamp(d, -most, most); }
-    if (!p?.to) return; const a = this.els.get(p.from), b = this.els.get(p.to); if (!a?.mix || !b?.mix || (a.c.props.cork && !a.popped)) return;
+    for (const v of this.vessels()) { const d = (p?.from === v.c.id && p.to && !p.full ? this.pourTilt(v, p.side) : 0) - (v.tilt || 0), most = Math.max(Math.abs(d) * Math.min(1, fast / 0.12), 1.5 * fast); v.tilt = (v.tilt || 0) + clamp(d, -most, most); }
+    if (!p?.to || p.full) return; const a = this.els.get(p.from), b = this.els.get(p.to); if (!a?.mix || !b?.mix || (a.c.props.cork && !a.popped)) return;
+    if (this.isFull(b)) { p.runs = false; if (b.d.type !== 'funnel') p.full = true; return; }
     p.runs = this.atLip(a, p.side); if (!p.runs) return;                       // (nothing comes before it stands at the lip)
-    if (a.mix.V > 1e-6) this.move(a, b, (Math.min(capacity(a.c), 1.5 * capacity(b.c)) * 0.16 * (0.15 + 0.85 * p.rate) * dt) / Math.max(1, this.rate || 1), 0.02);
-    else if (Object.keys(a.mix.s).length) { const all = a.mix.part(Math.min(1, (0.5 * dt) / Math.max(1, this.rate || 1)), Math.min(1, (0.6 * dt) / Math.max(1, this.rate || 1))); let left = 0; for (const k in a.mix.s) left += a.mix.s[k].n * Chem.solids[k].M; if (left < 0.01) all.pour(a.mix.part(1, 1), this.t); b.mix.pour(all, this.t); }
+    if (a.mix.V > 1e-6) this.move(a, b, Math.min(this.fits(b), (Math.min(capacity(a.c), 1.5 * capacity(b.c)) * 0.16 * (0.15 + 0.85 * p.rate) * dt) / Math.max(1, this.rate || 1)), 0.02);
+    else if (Object.keys(a.mix.s).length) { const fits = this.fits(b) / Math.max(a.mix.Vs * 1000, 1e-9), all = a.mix.part(Math.min(1, fits, (0.5 * dt) / Math.max(1, this.rate || 1)), Math.min(1, fits, (0.6 * dt) / Math.max(1, this.rate || 1))); let left = 0; for (const k in a.mix.s) left += a.mix.s[k].n * Chem.solids[k].M; if (left < 0.01) all.pour(a.mix.part(1, 1), this.t); b.mix.pour(all, this.t); }
     p.flows = this.t;
   }
 

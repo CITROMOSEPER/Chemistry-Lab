@@ -1073,7 +1073,8 @@ class Editor {
   /* ---------- a vessel in the hand, while it runs ----------
      It follows the mouse. With the mouse on another vessel (or right above it) for as long as the settings say, it goes there and pours: it is then
      held beside the rim by itself, wherever the mouse is on that vessel. The mouse leaving, or letting go, stops it at once.
-     d.pour = { to, side, t0, on }; d.shown: how far it has been moved, on the screen; d.easing: it glides to where it should be. */
+     One that is full isn't poured into, and pouring stops when it gets full (p.full, until the mouse has left it): both are said.
+     d.pour = { to, side, t0, on, full }; d.shown: how far it has been moved, on the screen; d.easing: it glides to where it should be. */
   handMove(d) {
     const to = this.app.pourTarget(d.target, d.mouse, d.pour?.to);
     if ((d.pour?.to || null) !== to) {
@@ -1089,7 +1090,9 @@ class Editor {
     if (p && !app.running) { app.pourHand(null); if (p.on) d.easing = true; d.pour = null; }
     else if (p) {
       const el = app.elOf(d.target), v = app.world?.els.get(p.to); if (!el || !v) { app.pourHand(null); d.pour = null; d.easing = true; return; }
-      if (!p.on && performance.now() - p.t0 >= 1000 * (app.settings.pourHold ?? 0.6)) { p.on = d.poured = d.easing = true; app.pourHand(d.target, p); }
+      if (p.on && app.world.pouring?.full) { app.pourHand(null); p.on = false; p.full = d.easing = true; app.toast('It’s full: the pouring stopped before it ran over', null, null, 5000); }
+      const full = !p.on && !p.full && v.d.type !== 'funnel' && app.world.isFull(v); if (full && performance.now() - p.t0 >= 150) { p.full = true; app.toast('It’s full: nothing more fits into it', null, null, 5000); }      // (not when it is only passed over)
+      if (!p.on && !p.full && !full && performance.now() - p.t0 >= 1000 * (app.settings.pourHold ?? 0.6)) { p.on = d.poured = d.easing = true; app.pourHand(d.target, p); }
       if (p.on) { const P0 = d.pts.find((q) => q.o.c === d.target).o.P[0], [x, y] = app.pourPose(d.target, v.c, p.side, app.world.pourTilt(el, p.side)); goal = [x - P0[0], y - P0[1]]; }
       this.dirty = true;
     }
@@ -1102,7 +1105,7 @@ class Editor {
   overVessel(d) { const v = this.app.world?.els.get(d.pour.to); return !!v && d.mouse[1] > mouthOf(v.c)[1] - 1; }
   /** The wait before it pours: a ring that fills up around the mouse (above a finger), and the rim it will pour into. */
   drawPour(ctx) {
-    const d = this.drag, p = d?.kind === 'move' && d.hand && d.pour; if (!p || !d.mouse) return; const v = this.app.world?.els.get(p.to), s = this.scale, C = this.colors; if (!v) return;
+    const d = this.drag, p = d?.kind === 'move' && d.hand && d.pour; if (!p || p.full || !d.mouse) return; const v = this.app.world?.els.get(p.to), s = this.scale, C = this.colors; if (!v) return;
     const [mx, my, r] = mouthOf(v.c); ctx.save(); ctx.beginPath(); ctx.ellipse(mx, my, r + 0.35, 0.22 * r + 0.3, 0, 0, 2 * Math.PI); ctx.strokeStyle = C.accent; ctx.lineWidth = 2 / s; ctx.globalAlpha = p.on ? 0.45 : 0.9; ctx.stroke(); ctx.globalAlpha = 1;
     if (!p.on) {
       const q = clamp((performance.now() - p.t0) / Math.max(1, 1000 * (this.app.settings.pourHold ?? 0.6)), 0, 1), x = d.mouse[0], y = d.mouse[1] - (d.touch ? 62 / s : 0), R = 17 / s;
