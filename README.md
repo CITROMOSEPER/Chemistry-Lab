@@ -29,7 +29,7 @@ and nothing to install: plain scripts, so it opens straight from disk and can be
 - **Reactions that are worked out**, not looked up: redox from half reactions and their potentials, what heat does to solids, burning. Speeds without a measured value are
   estimates, and marked as such.
 - **Dangers are called out**: when something begins that would be dangerous for real, a window stops the simulation and explains what happens, what it could lead to and what to do.
-  Cancelling goes back to the start; going on leaves a danger sign on the screen.
+  Cancelling goes back to the start; going on leaves a sign for each kind of danger on the screen, and doesn't ask about it again in that scene.
 - **What it can't do** it leaves out: only listed substances, and none are made up. Where a well-known reaction is missing, it tells you that it isn't modeled.
   See [docs/data.md](docs/data.md) for the sources and the limits.
 - **Nova**, the AI that knows your scene (with your own key, Settings → AI): ask about the selected parts (Ask Nova in the

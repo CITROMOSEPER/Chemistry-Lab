@@ -18,7 +18,7 @@ class ChemWorld {
   copyState(o) {
     this.t = o.t;
     for (const [id, el] of this.els) { const q = o.els.get(id); if (!q || q.key !== el.key) continue; for (const k of ['mix', 'gas', 'given', 'dep', 'fx', 'popped', 'drip', 'hold', 'V0', 'lit', 'soot', 'made', 'Th', 'tilt']) if (q[k] !== undefined) el[k] = q[k]; }
-    this.pouring = o.pouring; this.told = o.told; this.accepted = o.accepted; this.risks = o.risks; this.arrange();
+    this.pouring = o.pouring; this.told = o.told; this.arrange();
   }
   /** A vessel with what its contents say. */
   fill(el) {
@@ -135,10 +135,10 @@ class ChemWorld {
   }
   /** What would happen in a vessel in reality, but isn't modeled (Chem's gaps), its electrodes included. */
   gaps(v) { const E = []; for (const e of this.els.values()) if (e.d.type === 'electrode' && e.in === v) E.push(e.c.props.mat); return v.mix.gaps(E); }
-  /** What would be dangerous for real (js/danger.js), and hasn't been accepted yet: [{ key, eq, id }], each kind once. */
-  dangers() {
+  /** What would be dangerous for real (js/danger.js), each kind once: [{ key, eq, id }]. known: the kinds to leave out (a set or map). */
+  dangers(known) {
     const flames = [...this.els.values()].filter((e) => e.d.type === 'burner' && e.c.props.on), out = new Map();
-    for (const v of this.vessels()) for (const d of dangersIn(v, flames)) if (!out.has(d.key) && !this.accepted?.has(d.key)) out.set(d.key, d);
+    for (const v of this.vessels()) for (const d of dangersIn(v, flames)) if (!out.has(d.key) && !known?.has(d.key)) out.set(d.key, d);
     return [...out.values()];
   }
   /** Something liquid leaves a vessel: into another, or onto the bench (gone). */

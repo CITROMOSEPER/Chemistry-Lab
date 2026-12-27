@@ -80,6 +80,7 @@ class App {
     this.unsaved = false;
     this.images = new Map();            // key -> { src, img }
     this.net = null;                    // the scene at work (js/world.js): { world, els, errors }
+    this.forgetDangers();
     this.running = false;
     this.history = []; this.hIndex = -1; this.snap = new Map();
     this.clipboard = null;
@@ -205,7 +206,7 @@ class App {
     if (this.novaAll) this.loadNova(data);           // (after the title: its chats belong to this scene)
     this.editor.sel.clear();
     this.editor.placing = null;
-    this.net = null;
+    this.net = null; this.forgetDangers();
     this.setRunning(false);
     this.recompile();
     this.scope.load(scope ?? data.scope);
@@ -239,7 +240,7 @@ class App {
     if (this.scope?.sync()) this.renderScopeChips();
     this.renderErrors();
     this.editor.dirty = true;
-    this.refreshHLock?.(); this.showDangerSign();
+    this.refreshHLock?.(); if (!this.running && this.risks.size && this.risksOf !== this.contents()) this.risks.clear(); this.showDangerSign();
   }
 
   /** Change made during a gesture or a toggle: worked out again, shown to others, no undo step. */
@@ -298,7 +299,7 @@ class App {
   commitSoon() { clearTimeout(this.commitT); this.commitT = setTimeout(() => this.commit(), 400); }
   undo() {
     if (this.hIndex < 0) return;
-    const e = this.history[this.hIndex];
+    const e = this.history[this.hIndex]; if (e.doc) this.forgetDangers();
     this.applyChanges(e.changes, 'before');
     if (e.doc) this.setDocState(e.doc.before);
     this.hIndex--;
@@ -307,7 +308,7 @@ class App {
   redo() {
     if (this.hIndex >= this.history.length - 1) return;
     this.hIndex++;
-    const e = this.history[this.hIndex];
+    const e = this.history[this.hIndex]; if (e.doc) this.forgetDangers();
     this.applyChanges(e.changes, 'after');
     if (e.doc) this.setDocState(e.doc.after);
     this.updateUndo();
@@ -1837,25 +1838,38 @@ class App {
     const w = this.world; if (!this.running || !w || w.error) return; const told = (w.told ||= new Set());
     for (const v of w.vessels()) { const G = w.gaps(v).filter((g) => !told.has(v.c.id + g.kind + g.text)); if (!G.length) continue; for (const g of G) told.add(v.c.id + g.kind + g.text); this.toast(GAP_WORDS[G[0].kind][1](G[0].text), null, null, 7000); }
   }
-  /** Something that would be dangerous for real begins: the simulation waits until it is decided. Cancelling is what closing the window does too. */
+  /** Something that would be dangerous for real begins: the simulation waits until it is decided. Cancelling is what closing the window does too.
+      What was accepted once in this scene (accepted: the kinds) isn't asked again, also after a reset: only its sign shows (risks: kind → where). */
   askDanger(w) {
-    if ($('#danger').classList.contains('open')) return false; const D = w.dangers(); if (!D.length) return false;
+    if ($('#danger').classList.contains('open')) return false; const D = w.dangers(this.risks); if (!D.length) return false;
+    const add = (L) => { for (const d of L) this.risks.set(d.key, d); this.risksOf = this.contents(); this.showDangerSign(); }, fresh = D.filter((d) => !this.accepted.has(d.key)), known = D.filter((d) => this.accepted.has(d.key));
+    if (known.length) add(known); if (!fresh.length) return false;
     this.setRunning(false); if (this.editor.drag) this.editor.abandon();
     this.dangerDone = (go) => {
       this.dangerDone = null; if (this.net?.world !== w) return; if (!go) { this.resetSim(); return; }
-      w.accepted = new Set([...(w.accepted || []), ...D.map((d) => d.key)]); (w.risks ||= []).push(...D); this.setRunning(true); this.showDangerSign();
+      for (const d of fresh) this.accepted.add(d.key); add(fresh); this.setRunning(true);
     };
-    this.showDanger(D, false); return true;
+    this.showDanger(fresh, false); return true;
   }
+  /** What is in the vessels at the start: once that is changed, the signs go, until the dangers are there again. */
+  contents() { return this.scene.components.filter((c) => TYPES[c.type]?.vessel).map((c) => c.id + stateKey(c)).join(); }
+  forgetDangers() { this.accepted = new Set(); this.risks = new Map(); }
   /** The window: again: only to read once more what was accepted. */
   showDanger(D, again) {
     const name = (id) => this.scene.components.find((c) => c.id === id)?.name || '';
-    $('#danger-list').innerHTML = D.map(({ key, eq, id }) => { const d = DANGERS[key], at = [name(id), eq].filter(Boolean).join(' · '); return `<section><h2>${escapeHtml(d.name)}</h2>${at ? `<p class="danger-at" data-l10n="off">${escapeHtml(at)}</p>` : ''}<h3>What happens here</h3><p>${escapeHtml(d.what)}</p><h3>What it could lead to</h3><p>${escapeHtml(d.risk)}</p><h3>If this happens in real life</h3><p>${escapeHtml(d.act)}</p></section>`; }).join('');
+    $('#danger-list').innerHTML = D.map(({ key, eq, id }) => { const d = DANGERS[key], at = [name(id), eq].filter(Boolean).join(' · '); return `<section><h2>${dangerSign(d.sign)}<span>${escapeHtml(d.name)}</span></h2>${at ? `<p class="danger-at" data-l10n="off">${escapeHtml(at)}</p>` : ''}<h3>What happens here</h3><p>${escapeHtml(d.what)}</p><h3>What it could lead to</h3><p>${escapeHtml(d.risk)}</p><h3>If this happens in real life</h3><p>${escapeHtml(d.act)}</p></section>`; }).join('');
     $('#danger-again').hidden = !again; $('#danger-first').hidden = again; $('#danger-note').hidden = again;
     this.openSheet('#danger', again ? '#danger-close' : '#danger-cancel'); $('#danger-list').scrollTop = 0;
   }
-  /** The sign that stays on the screen while something dangerous that was accepted goes on. */
-  showDangerSign() { $('#danger-sign').hidden = !this.world?.risks?.length; }
+  /** The signs that stay on the screen while something dangerous that was accepted goes on: one for each kind, side by side. A click tells about all of them, those of its own kind first. */
+  showDangerSign() {
+    const box = $('#danger-sign'), S = new Map(), t = (s) => (WB.l10n ? WB.l10n.t(s) : s); for (const d of this.risks.values()) { const k = DANGERS[d.key].sign; S.set(k, [...(S.get(k) || []), d.key]); }
+    box.hidden = !S.size; for (const b of [...box.children]) if (!S.has(b.dataset.sign)) b.remove();
+    for (const [k, keys] of S) {
+      let b = box.querySelector(`[data-sign="${k}"]`); if (!b) { b = document.createElement('button'); b.dataset.sign = k; b.innerHTML = dangerSign(k); box.append(b); b.onclick = () => this.showDanger([...this.risks.values()].sort((p, q) => (DANGERS[q.key].sign === k) - (DANGERS[p.key].sign === k)), true); }
+      const names = keys.map((q) => t(DANGERS[q].name)); b.title = [t('Dangerous: read again why'), ...names].join('\n'); b.setAttribute('aria-label', [t('Dangerous: read again why'), ...names].join('. '));
+    }
+  }
   /** Rows of values that keep up with the motion: a name, the value, and a button for the graph. */
   valueRows(sec, id, list, read) {
     const box = document.createElement('div');
@@ -2142,7 +2156,6 @@ class App {
     $('#danger-cancel').onclick = $('#danger-close').onclick = () => this.closeSheet('#danger');
     $('#danger-go').onclick = () => { const done = this.dangerDone; this.dangerDone = null; this.closeSheet('#danger'); done?.(true); };
     $('#danger-reset').onclick = () => { this.closeSheet('#danger'); this.resetSim(); };
-    $('#danger-sign').onclick = () => { const D = this.world?.risks; if (D?.length) this.showDanger(D, true); };
     $('#confirm-ok').onclick = () => this.confirmDone?.(true);
     $('#confirm-alt').onclick = () => this.confirmDone?.('alt');
     $('#confirm-input').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') this.confirmDone?.(true); };

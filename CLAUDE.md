@@ -33,7 +33,7 @@ in the same order). A new or changed text gets its translations in all thirteen 
 - `js/react.js` makes the redox reactions out of half reactions (`COUPLES`), and has what heat (`HEATED`) and burning do. A measured rate law goes into `REACT` in `data.js`, which always comes
   first. Never make up a substance or a constant: leave it out. An estimated speed is marked `est`. After a change there, look through all that is generated (`Chem.reacts.filter((r) => r.est)`):
   a pair that doesn't react in reality needs `only`, `not` or no readiness.
-- `js/danger.js`: whatever is dangerous for real must be called out before much of it happens. A new product that is poisonous goes into `HARMFUL`; a new danger needs its texts (`DANGERS`), in all languages.
+- `js/danger.js`: whatever is dangerous for real must be called out before much of it happens. A new product that is poisonous goes into `HARMFUL`; a new danger needs its texts (`DANGERS`), in all languages, and a picture for its sign (`SIGNS`).
   Texts say what it is and what to do, never how to bring it about. Cancel stays the default. Harmless things must not warn: `tests/bench.js` has both kinds.
 - What is known to happen in reality but isn't modeled goes into `UNMODELED`, `ROUGH` or `UNHEATED` in `data.js`: the app then says so (`gaps` in `chem.js`). A new substance gets its
   lines there; a reaction that is added loses them.
