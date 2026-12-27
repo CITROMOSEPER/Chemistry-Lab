@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding="utf-8")
 root = Path(__file__).resolve().parent.parent
-FILES = ("util", "data", "chem", "parts", "world", "graph", "examples", "bench")
+FILES = ("util", "data", "react", "chem", "parts", "danger", "world", "graph", "examples", "bench")
 script = r"""
 const all = {}, list = EXAMPLES.filter((e) => e.table);
 for (const [n, ex] of list.entries()) {

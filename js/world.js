@@ -18,7 +18,7 @@ class ChemWorld {
   copyState(o) {
     this.t = o.t;
     for (const [id, el] of this.els) { const q = o.els.get(id); if (!q || q.key !== el.key) continue; for (const k of ['mix', 'gas', 'given', 'dep', 'fx', 'popped', 'drip', 'hold', 'V0', 'lit', 'soot', 'made', 'Th', 'tilt']) if (q[k] !== undefined) el[k] = q[k]; }
-    this.pouring = o.pouring; this.told = o.told; this.arrange();
+    this.pouring = o.pouring; this.told = o.told; this.accepted = o.accepted; this.risks = o.risks; this.arrange();
   }
   /** A vessel with what its contents say. */
   fill(el) {
@@ -94,6 +94,7 @@ class ChemWorld {
     for (const k in env.out) v.gas[k] = (v.gas[k] || 0) + env.out[k];
     const out = sumOf(env.out) - (env.out.W || 0) - (env.out.EtOH || 0);
     if (env.bubbles) v.fx.bub = Math.min(12, (v.fx.bub || 0) + (env.bubbles / dt) * 6e3 * dt * 3); v.fx.boil = env.boil ? Math.min(1, env.boil * 300) : 0;
+    for (const k in FUMES) if (v.gas[k] > 0 && FUMES[k][2] && m.wet) { m.warm(() => { for (const c in FUMES[k][2]) m.add(c, v.gas[k] * FUMES[k][2][c]); return -v.gas[k] * FUMES[k][1] * 1000; }); v.gas[k] = 0; }
     if (env.boil) v.fx.steam = Math.min(1, (v.fx.steam || 0) + dt * 3); if (env.burning) v.fx.fire = Math.max(v.fx.fire || 0, env.burning); if (env.fizz) v.fx.fire = Math.max(v.fx.fire || 0, 0.4), v.fx.bub = 8;
     v.made ||= {}; for (const k in env.out) v.made[k] = (v.made[k] || 0) + env.out[k]; v.out = out;
   }
@@ -134,6 +135,12 @@ class ChemWorld {
   }
   /** What would happen in a vessel in reality, but isn't modeled (Chem's gaps), its electrodes included. */
   gaps(v) { const E = []; for (const e of this.els.values()) if (e.d.type === 'electrode' && e.in === v) E.push(e.c.props.mat); return v.mix.gaps(E); }
+  /** What would be dangerous for real (js/danger.js), and hasn't been accepted yet: [{ key, eq, id }], each kind once. */
+  dangers() {
+    const flames = [...this.els.values()].filter((e) => e.d.type === 'burner' && e.c.props.on), out = new Map();
+    for (const v of this.vessels()) for (const d of dangersIn(v, flames)) if (!out.has(d.key) && !this.accepted?.has(d.key)) out.set(d.key, d);
+    return [...out.values()];
+  }
   /** Something liquid leaves a vessel: into another, or onto the bench (gone). */
   move(from, to, mL, solidsToo = 0) {
     const V = from.mix.V * 1000; let k = V > 1e-6 ? Math.min(1, mL / V) : 0;

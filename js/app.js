@@ -239,7 +239,7 @@ class App {
     if (this.scope?.sync()) this.renderScopeChips();
     this.renderErrors();
     this.editor.dirty = true;
-    this.refreshHLock?.();
+    this.refreshHLock?.(); this.showDangerSign();
   }
 
   /** Change made during a gesture or a toggle: worked out again, shown to others, no undo step. */
@@ -763,6 +763,7 @@ class App {
       try { w.step(h); } catch (e) { console.error('a step', e); w.error = `This can’t be worked out: ${e.message}`; this.setRunning(false); this.renderErrors(); break; }
       if (this.scope.traces.length) this.scope.sample(w.t);
       this.bench?.tick(w);
+      if (this.askDanger(w)) { i++; break; }
       if (performance.now() - t0 > 22) { i++; break; }
     }
     return i;
@@ -1829,13 +1830,32 @@ class App {
     if (gk !== q.gaps) { q.gaps = gk; this.gapSec.hidden = !G.length; q.none.innerHTML = Object.entries(GAP_WORDS).map(([kind, [say]]) => { const L = G.filter((g) => g.kind === kind).slice(0, 5); return L.length ? `<p>${say}</p>` + L.map((g) => `<div data-l10n="off">${escapeHtml(g.text)}</div>`).join('') : ''; }).join(''); }
     const L = m.list().filter((x) => x.solid ? x.g > 1e-5 : x.c > ((x.key === 'N2' || x.key === 'O2') ? 3e-4 : 1e-7)).slice(0, 12), key = L.map((x) => x.key + (x.solid ? x.g.toPrecision(3) : x.c.toPrecision(3))).join() + [...m.seen.keys()].join(); if (key === q.key) return; q.key = key;
     q.sec.hidden = !L.length; q.box.innerHTML = L.map((x) => `<span>${escapeHtml(x.solid ? `${x.key === 'ice' ? this.t('Ice') : x.text} ↓` : Chem.all[x.key].name ? this.t(x.text) : x.text)}</span><b>${escapeHtml(x.solid ? fmtQ(x.g, 'g') : fmtQ(x.c, 'mol/L'))}</b>`).join('');
-    const E = [...m.seen.keys()]; this.eqSec.hidden = !E.length; q.eq.innerHTML = E.slice(-5).map((e) => `<div>${escapeHtml(e)}</div>`).join('');
+    const E = [...m.seen.keys()]; this.eqSec.hidden = !E.length; const last = E.slice(-5); q.eq.innerHTML = last.map((e) => `<div>${escapeHtml(e)}${Chem.guessed.has(e) ? ' ≈' : ''}</div>`).join('') + (last.some((e) => Chem.guessed.has(e)) ? `<p>${escapeHtml(this.t('≈ How fast this goes is only an estimate'))}</p>` : '');
   }
   /** While it runs: says once of each thing that would happen in reality, but isn't modeled, that it isn't. */
   tellGaps() {
     const w = this.world; if (!this.running || !w || w.error) return; const told = (w.told ||= new Set());
     for (const v of w.vessels()) { const G = w.gaps(v).filter((g) => !told.has(v.c.id + g.kind + g.text)); if (!G.length) continue; for (const g of G) told.add(v.c.id + g.kind + g.text); this.toast(GAP_WORDS[G[0].kind][1](G[0].text), null, null, 7000); }
   }
+  /** Something that would be dangerous for real begins: the simulation waits until it is decided. Cancelling is what closing the window does too. */
+  askDanger(w) {
+    if ($('#danger').classList.contains('open')) return false; const D = w.dangers(); if (!D.length) return false;
+    this.setRunning(false); if (this.editor.drag) this.editor.abandon();
+    this.dangerDone = (go) => {
+      this.dangerDone = null; if (this.net?.world !== w) return; if (!go) { this.resetSim(); return; }
+      w.accepted = new Set([...(w.accepted || []), ...D.map((d) => d.key)]); (w.risks ||= []).push(...D); this.setRunning(true); this.showDangerSign();
+    };
+    this.showDanger(D, false); return true;
+  }
+  /** The window: again: only to read once more what was accepted. */
+  showDanger(D, again) {
+    const name = (id) => this.scene.components.find((c) => c.id === id)?.name || '';
+    $('#danger-list').innerHTML = D.map(({ key, eq, id }) => { const d = DANGERS[key], at = [name(id), eq].filter(Boolean).join(' · '); return `<section><h2>${escapeHtml(d.name)}</h2>${at ? `<p class="danger-at" data-l10n="off">${escapeHtml(at)}</p>` : ''}<h3>What happens here</h3><p>${escapeHtml(d.what)}</p><h3>What it could lead to</h3><p>${escapeHtml(d.risk)}</p><h3>If this happens in real life</h3><p>${escapeHtml(d.act)}</p></section>`; }).join('');
+    $('#danger-again').hidden = !again; $('#danger-first').hidden = again; $('#danger-note').hidden = again;
+    this.openSheet('#danger', again ? '#danger-close' : '#danger-cancel'); $('#danger-list').scrollTop = 0;
+  }
+  /** The sign that stays on the screen while something dangerous that was accepted goes on. */
+  showDangerSign() { $('#danger-sign').hidden = !this.world?.risks?.length; }
   /** Rows of values that keep up with the motion: a name, the value, and a button for the graph. */
   valueRows(sec, id, list, read) {
     const box = document.createElement('div');
@@ -2086,6 +2106,7 @@ class App {
     $(sel).classList.remove('open');
     this.sheetStack = (this.sheetStack || []).filter((s) => s !== sel);
     if (sel === '#confirm' && this.confirmDone) this.confirmDone(null);
+    if (sel === '#danger') this.dangerDone?.(false);
   }
   closeSheets() { for (const s of document.querySelectorAll('.scrim.open')) this.closeSheet('#' + s.id); }
   topSheet() { return (this.sheetStack || []).slice(-1)[0]; }
@@ -2118,6 +2139,10 @@ class App {
     for (const i of document.querySelectorAll('input[type="file"][accept]')) i.accept = acceptFor(i.accept);
     $('#file-input').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) this.openFile(f); };
     $('#import-input').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; const at = this.importAt; this.importAt = null; if (fs.length) await this.importFiles(fs, at); };
+    $('#danger-cancel').onclick = $('#danger-close').onclick = () => this.closeSheet('#danger');
+    $('#danger-go').onclick = () => { const done = this.dangerDone; this.dangerDone = null; this.closeSheet('#danger'); done?.(true); };
+    $('#danger-reset').onclick = () => { this.closeSheet('#danger'); this.resetSim(); };
+    $('#danger-sign').onclick = () => { const D = this.world?.risks; if (D?.length) this.showDanger(D, true); };
     $('#confirm-ok').onclick = () => this.confirmDone?.(true);
     $('#confirm-alt').onclick = () => this.confirmDone?.('alt');
     $('#confirm-input').onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') this.confirmDone?.(true); };

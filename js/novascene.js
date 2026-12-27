@@ -17,7 +17,9 @@ const NOVA_GUIDE = `CHEMISTRY LAB, THE APP (answer "how do I…" questions from 
 - Share link…: the scene travels inside the link; it starts a live board others can join (QR code, room code), and Stop ends it.
 - Settings: Appearance (theme, canvas color), Canvas (plain, dots or grid), Language, Scene, Sync (Dropbox or Google Drive for the gallery and stickers), AI (provider, key, model), Live boards, Other apps.
 - Files: scenes are .chemlb files; the gallery keeps them in a folder or in the browser; Ctrl S saves to the gallery.
-- What it works out: acids and bases, complexes and precipitates in balance, heats, solubility, the speed of the reactions it knows, gases, currents and electrolysis, the colors of solutions. Only substances on the shelf and reactions between them that it has data for: anything else just mixes. It does not simulate organic synthesis, chromatography or explosions.`;
+- What it works out: acids and bases, complexes and precipitates in balance, heats, solubility, gases, currents and electrolysis, the colors of solutions. Which oxidant reacts with which reductant (metals too) follows from half reactions and their potentials; what heat does to solids and what burns, from their formulas. Speeds that were never measured are estimates, marked ≈ under WHAT HAPPENS. Only substances on the shelf and what they make: no organic synthesis, chromatography or explosions.
+- Danger: when something begins that would be dangerous for real (poisonous gas, violent heat, fire, pressure…), a window pauses the simulation and explains it. Cancel (Enter, Esc) stops it and goes back to the start; I know what I’m doing goes on, and a yellow danger sign stays at the top that shows the dangers again.
+  Never play such a danger down. Don't build a scene that shows one unless the user asks for it, and don't help anyone make poisonous gases or explosives for real.`;
 
 const NovaScene = {
   subject: 'chemistry',
@@ -67,6 +69,7 @@ const NovaScene = {
       if (m.wet && L.length) out.push('dissolved: ' + L.join(', ')); if (Q.length) out.push('solids: ' + Q.join(', ')); if (G.length && !(G.length === 2 && el.gas.N2 / all > 0.7)) out.push('gas over it: ' + G.join(', '));
       const seen = [...(m.seen || [])].filter(([, t]) => w.t - t < 5 * Math.max(1, app.scene.settings.rate)).slice(-6).map(([q]) => q); if (seen.length) out.push('going on: ' + seen.join('; '));
       { const G = w.gaps(el); if (G.length) out.push(`happens in reality, but is NOT modeled by the app (tell the user; don't say they don't react): ` + G.slice(0, 6).map((g) => g.text + (g.kind === 'heat' ? ' when heated' : g.kind === 'rough' ? ' (modeled only roughly: it reacts in another way)' : '')).join('; ')); }
+      { const D = dangersIn(el, [...w.els.values()].filter((e) => e.d.type === 'burner' && e.c.props.on)); if (D.length) out.push('would be DANGEROUS for real (warn the user): ' + D.map((d) => DANGERS[d.key].name).join('; ')); }
       if (el.popped) out.push('its stopper was blown out');
     } else if (el.gas) { const all = sumOf(el.gas); if (all > 1e-9) out.push('holds ' + Object.entries(el.gas).filter(([, v]) => v / all > 0.02).map(([k, v]) => `${Chem.all[k]?.text || k} ${Math.round((v / all) * 100)} %`).join(', ')); }
     return out;

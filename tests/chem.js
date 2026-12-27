@@ -48,11 +48,23 @@ async function runTests() {
   { const m = make(100, [['na', 0.05, 'g']]); run(m, 60); say('sodium in water is used up, mol left', m.s.Na_s?.n || 0, 0, 1e-9, true); say('and leaves lye, pH', m.pH, 12.27, 0.08, true); }
   { const m = make(100, [['al', 0.1, 'g'], ['naoh', 2]], 60); const e = run(m, 200); say('aluminium is used up in lye, mol left', m.s.Al_s?.n || 0, 0, 2e-5, true); say('and gives hydrogen, mol', e.out.H2 + (m.c.H2 || 0) * m.V, (1.5 * 0.1) / 26.98, 0.03); }
   for (const lye of [0, 0.1]) { const m = make(100, [['kmno4', 0.002], ['na2so3', 0.01], ...(lye ? [['naoh', lye]] : [])]); run(m, 60); say(`permanganate and sulfite, ${lye ? 'with lye' : 'neutral'}: manganese dioxide, mol`, m.s.MnO2?.n || 0, 2e-4, 0.02); }
+  // reactions that are worked out from half reactions
+  { const made = Chem.reacts.filter((r) => r.est); say('there are many of them', made.length > 200 ? 1 : 0, 1, 0);
+    { const m = make(50, [['cu', 1, 'g'], ['hno3', 6]]); const e = run(m, 900); say('copper dissolves in nitric acid, mol of Cu²⁺', m.n.Cu, 1 / 63.546, 0.02); say('and gives nitrogen oxides', (e.out.NO || 0) + (e.out.NO2 || 0) > 5e-3 ? 1 : 0, 1, 0); }
+    { const m = make(50, [['cu', 1, 'g'], ['hcl', 3]]); run(m, 300); say('but not in hydrochloric acid, mol', m.n.Cu || 0, 0, 1e-7, true); }
+    { const m = make(50, [['nacl', 1], ['kno3', 1], ['na2so4', 0.2], ['etoh', 5, 'mL'], ['glu', 0.1]]); const a = m.mass, e = run(m, 300); say('what doesn’t react stays as it is, °C', m.T, 25, 1, true); say('… and nothing goes on', [...m.seen.keys()].length, 0, 0, true); }
+    { const m = make(50, [['k2cr2o7', 0.02], ['ki', 0.3], ['h2so4', 0.5]]); run(m, 100); say('dichromate makes iodine, 1 to 3, mol', m.n.I2, 3e-3, 0.03); }
+    { const m = make(50, [['agno3', 0.05], ['nh3', 0.5], ['naoh', 0.02], ['glu', 0.1]], 50); run(m, 600); say('silver out of ammonia and glucose, mol', m.s.Ag_s?.n || 0, 2.5e-3, 0.05); }
+    { const m = make(50, [['bleach', 0.2]]); run(m, 300); say('bleach by itself keeps, mol', m.n.ClO, 0.01, 0.01); }
+    { const m = make(50, []); m.add('Cl2', 1e-3); m.add('Na', 0.01); m.add('OH', 0.01); m.solve(); run(m, 30, { gas: {} }); say('chlorine in lye turns into bleach, mol', m.n.ClO, 1e-3, 0.05); }
+    { const m = make(0, [['caco3', 2, 'g']], 600); const e = { stir: 0, P: 1, gas: { CO2: 4e-3 }, head: 0.1, area: 10, out: {}, t: 0 }; for (let i = 0; i < 600; i++) { m.T = 600; m.step(0.1, e); } say('limestone stays limestone at 600 °C, mol', m.s.CaCO3.n, 0.02, 0.02); }
+    { const m = make(0, [['cocl2', 2, 'g']], 180); for (let i = 0; i < 900; i++) { m.T = 180; m.step(0.1, env()); } say('cobalt chloride loses its water, mol', m.s.CoCl2a.n, 2 / 237.93, 0.02); }
+    { const m = make(50, [['kmno4', 0.02], ['h2so4', 0.5], ['oxa', 0.03], ['fe', 1, 'g'], ['na2so3', 0.02]]); const a = m.mass; const e = run(m, 60, { gas: {} }); let g = 0; for (const k in e.out) g += e.out[k] * gases[k].M; say('no mass is lost in many at once, g', m.mass + g, a, 1e-3); say('and it is solved', m.ok ? 1 : 0, 1, 0); } }
   // what isn't modeled is said
   { const no = []; for (const r of Chem.missing) for (const L of r.need) for (const w of L) if (w.k !== 'T' && !all[w.k] || !Number.isFinite(w.min + w.most)) no.push(w.k); for (const k in UNHEATED) if (!solids[k]) no.push(k); say('what is listed as not modeled is known ' + no, no.length, 0, 0, true);
     const says = (what, rows, want, T) => say('not modeled: ' + what, make(rows[0][2] === 'g' && rows.length < 2 ? 0 : 100, rows, T).gaps().map((g) => g.kind).join() === want ? 1 : 0, 1, 0);
-    says('copper in nitric acid', [['cu', 1, 'g'], ['hno3', 3]], 'none'); says('nothing about copper in hydrochloric acid', [['cu', 1, 'g'], ['hcl', 3]], ''); says('nothing about copper in silver nitrate', [['cu', 1, 'g'], ['agno3', 0.1]], ''); says('zinc in nitric acid, only roughly', [['zn', 1, 'g'], ['hno3', 3]], 'rough');
-    says('permanganate that is heated', [['kmno4', 2, 'g']], 'heat', 300); says('nothing about table salt that is', [['nacl', 2, 'g']], '', 300); says('nothing about salts that only dissolve', [['nacl', 1], ['kno3', 1]], ''); }
+    says('permanganate and starch', [['kmno4', 0.01], ['starch', 0.01]], 'none'); says('nothing about copper in hydrochloric acid', [['cu', 1, 'g'], ['hcl', 3]], ''); says('nothing about copper in silver nitrate', [['cu', 1, 'g'], ['agno3', 0.1]], ''); says('nothing about copper in nitric acid', [['cu', 1, 'g'], ['hno3', 3]], '');
+    says('EDTA that is heated', [['edta', 2, 'g']], 'heat', 300); says('nothing about table salt that is', [['nacl', 2, 'g']], '', 300); says('nothing about salts that only dissolve', [['nacl', 1], ['kno3', 1]], ''); }
   // mass
   { const m = make(100, [['cuso4', 0.1], ['naoh', 0.3], ['nh3', 0.2]]); m.solid('Fe_s', 0.01, 100); const a = m.mass, e = run(m, 50); let g = 0; for (const k in e.out) g += e.out[k] * gases[k].M; say('no mass is lost, g', m.mass + g, a, 1e-4); }
   // boiling

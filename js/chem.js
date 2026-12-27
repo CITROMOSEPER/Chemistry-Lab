@@ -36,8 +36,9 @@ const Chem = (() => {
   for (const [key, [f, from, h, o]] of Object.entries(SOLID)) { const nu = {}; if (from) for (const [k, c] of terms(from)) nu[c] = (nu[c] || 0) + k; all[key] = solids[key] = { key, f, z: 0, M: massOf(f), nu: from ? nu : null, h, ...o, solid: true, text: pretty(f), n: from ? Object.entries(nu).filter(([c]) => c !== 'W' && c !== 'H').reduce((a, [, k]) => a + Math.abs(k), 0) || 1 : 1 }; }
   for (const [key, [f, aq, kh, h, dh]] of Object.entries(GAS)) gases[key] = { key, f, z: 0, M: massOf(f), aq, kh, h, dh, gas: true, text: pretty(f) };
   gases.W = { key: 'W', f: 'H2O', M: massOf('H2O'), h: -241.83, gas: true, text: 'H₂O' }; gases.EtOH = { key: 'EtOH', f: 'C2H5OH', M: massOf('C2H5OH'), h: -247.7, gas: true, text: 'C₂H₅OH' };
+  for (const [key, [f, h, into]] of Object.entries(FUMES)) gases[key] = { key, f, z: 0, M: massOf(f), h, gas: true, into, text: pretty(f) };
   // (what a complex adds to the heat of its parts: the solids' is taken from their heats of formation)
-  for (const s of Object.values(solids)) if (s.nu) { s.dh = s.h; for (const c in s.nu) s.dh -= s.nu[c] * comps[c].h; }
+  for (const s of Object.values(solids)) if (s.nu) { if (s.h === null) { s.h = s.dh; for (const c in s.nu) s.h += s.nu[c] * comps[c].h; } s.dh = s.h; for (const c in s.nu) s.dh -= s.nu[c] * comps[c].h; }
   const compSpecs = {}; for (const s of Object.values(specs)) for (const c in s.nu) if (c !== 'W') (compSpecs[c] ||= []).push(s);
 
   /* The reactions, read: { left, right: [[n, key, gas?]], d: { component or solid: change }, g: { gas: change } } */
@@ -47,7 +48,7 @@ const Chem = (() => {
     for (const [list, sign] of [[L, -1], [Q, 1]]) for (const [n, k, gas] of list) {
       if (gas) g[k] = (g[k] || 0) + sign * n; else if (solids[k]) sd[k] = (sd[k] || 0) + sign * n; else for (const c in all[k].nu) d[c] = (d[c] || 0) + sign * n * all[k].nu[c];
     }
-    return { ...r, i, L, Q, d, sd, g, text: eqText(L, Q) };
+    return { ...r, i, L, Q, d, sd, g, text: eqText(L, Q), rev: eqText(Q, L) };
   });
   /* What isn't modeled, read: { kind, need: [[{ k, min, most, all: with its hydroxide }, … or], … and] } */
   const missing = [[UNMODELED, 'none'], [ROUGH, 'rough']].flatMap(([L, kind]) => L.map((s) => ({ kind, need: s.split(' + ').map((p) => p.split('|').map((w) => { const [, k, star, sign, v] = w.match(/^(\w+)(\*?)(?:([<>])(.+))?$/); return { k, all: !!star, min: sign === '>' ? +v : 3e-4, most: sign === '<' ? +v : 0 }; })) })));
@@ -79,8 +80,16 @@ const Chem = (() => {
   const ln10 = Math.LN10;
   /** J in a mole of a gas at T, as the heats are counted. */
   const hot = (k, T) => gases[k].h * 1000 + (k === 'W' ? 33.6 : k === 'EtOH' ? 65 : k === 'CO2' ? 37 : 29) * (T - 25);
+  /** How far a reaction out of two half reactions (r.volt) is from its balance here: 1 far from it, 0 there or beyond. */
+  function drive(m, { A, B, n }) {
+    const f = F / (R * (m.T + KELVIN)), act = (k) => { if (solids[k] || k === 'W') return 0; if (k === 'H') return -m.pH * ln10; const c = Math.max(m.c[k] || 0, 1e-9), g = GAS[k]; return Math.log(g ? c / g[2] : c); };
+    const E = (q) => { let v = 0; for (const k in q.h) v -= q.h[k] * act(k); return q.E + v / (q.n * f); };
+    const x = n * f * (E(A) - E(B)); return x > 0 ? 1 - Math.exp(-x / n) : 0;
+  }
+  /** What a metal in acid leaves for hydrogen where there is nitrate too: that is what acid attacks it with first. */
+  const spare = (m) => 1 / (1 + 40 * (m.c.NO3 || 0) * (m.c.H || 0));
   class Mix {
-    constructor(T = 25) { this.n = { W: 0, H: 0 }; this.s = {}; this.T = T; this.c = {}; this.u = {}; this.seen = new Map(); this.fresh = false; }
+    constructor(T = 25) { this.n = { W: 0, H: 0 }; this.s = {}; this.T = T; this.c = {}; this.u = {}; this.seen = new Map(); this.ahead = []; this.self = 0; this.fresh = false; }
     /** n mol of a component (or of what it makes in water). */
     add(key, n) { const a = all[key]; for (const c in a.nu) this.n[c] = (this.n[c] || 0) + n * a.nu[c]; this.fresh = false; }
     /** n mol of a solid; spec: its surface, cm² to the gram. */
@@ -178,34 +187,36 @@ const Chem = (() => {
      * What gases come out go into env.out (mol, and bubbles into env.bubbles); what is taken from above is taken from env.gas.
      */
     step(dt, env) {
-      if (!this.fresh) this.solve();
+      if (!this.fresh) this.solve(); this.self *= Math.exp(-dt / 180); const T0 = this.T;
       const stir = 0.35 + 0.65 * (env.stir || 0);
       this.kinetics(dt, env, stir);
       if (this.wet) { this.dissolve(dt, env, stir); this.breathe(dt, env, stir); }
-      this.phases(dt, env);
+      this.self += Math.max(0, this.T - T0);              // (°C it has warmed itself by lately, for js/danger.js)
+      this.phases(dt, env); this.now = env.t; this.brown(dt, env.gas);
       for (const k in this.s) { const q = this.s[k]; if (!(q.n > 1e-10)) delete this.s[k]; else if (q.susp > 0) { const fine = solids[k].fine || q.spec > 3000; q.susp *= Math.exp(-dt / (fine ? 90 : 14) * (env.stir > 0.05 ? 0.02 : 1)); if (!this.wet) q.susp = 0; } if (env.stir > 0.3 && q.spec > 800 && this.wet) q.susp = Math.min(1, q.susp + dt * 0.4); }
       for (const [k, t] of this.seen) if (env.t - t > 3) this.seen.delete(k);
     }
     kinetics(dt, env, stir) {
       const wet = this.wet, list = [];
       for (const r of reacts) {
+        if (r.volt || r.dry && r.with === undefined) { let no = false; for (const [, k, g] of r.L) if (!g && solids[k] && !this.s[k]) { no = true; break; } if (no) continue; }
         if (r.dry) { if (!this.s[r.dry] || (r.with && !this.s[r.with]) || (wet && !r.wet) || this.T < r.at - 420 || (r.at > 60 && this.T < 45)) continue; }
         else if (r.burn) { if (!this.s[r.burn] || (wet && !(this.s[r.burn].lit)) || (this.T < r.from && !this.s[r.burn].lit)) continue; }
         else if (!wet) continue;
         else { if ((r.on && !this.s[r.on]) || (r.near && !this.s[r.near])) continue; let ok = true; for (const [, k] of r.L) if (!solids[k] && k !== 'W' && k !== 'H' && !(this.c[k] > 1e-12)) ok = false; if (!ok) continue; }
         list.push(r);
       }
-      if (!list.length) return;
+      this.ahead = []; if (!list.length) return;
       const c = (k) => this.c[k] || 0; c.t = (k) => Math.max(0, this.n[k] || 0) / this.V; c.solid = (k) => (this.s[k] ? this.s[k].n : 0);
       let left = dt;
       for (let i = 0; i < 24 && left > 1e-9; i++) {
         const V = this.V; c.w = V > 0 ? this.n.W / V : 0;
         const go = []; let h = left;
         for (const r of list) {
-          let v = 0; const tk = this.T + KELVIN;
-          if (r.dry) v = r.k * Math.exp(-((r.Ea * 1000) / R) * (1 / tk - 1 / (r.at + KELVIN))) * (this.s[r.dry]?.n || 0) / Math.abs(r.sd[r.dry] || 1);
+          let v = 0, near = 1; const tk = this.T + KELVIN;
+          if (r.dry) v = r.k * Math.exp(-((r.Ea * 1000) / R) * (1 / tk - 1 / (r.at + KELVIN))) * (this.s[r.dry]?.n || 0) / Math.abs(r.sd[r.dry] || 1) * (r.back ? this.takesBack(r, env) : 1);
           else if (r.burn) { const g = r.L.find((q) => q[2]), p = env.gas[g[1]] || 0; v = this.s[r.burn] ? r.k * Math.max(this.s[r.burn].n, 0.02 * this.s[r.burn].n0) * Math.min(1, p / Math.max(env.head / 24.5, 1e-9) / 0.1) : 0; if (v > 0) this.s[r.burn].lit = r.light ? 1 : 0; }
-          else { v = r.r(c) * Math.exp(-((r.Ea * 1000) / R) * (1 / tk - 1 / 298.15)); if (r.on) v *= this.area(r.on) * (1 + stir); else if (r.near) v *= this.area(r.near); else v *= V; }
+          else { v = r.r(c) * Math.exp(-((r.Ea * 1000) / R) * (1 / tk - 1 / 298.15)); if (r.on) v *= this.area(r.on) * (1 + stir); else if (r.near) v *= this.area(r.near); else v *= V; if (r.volt && v > 0) { near = drive(this, r.volt); v *= near; } else if (r.d.H2 > 0 && r.d.H < 0 && r.on) v *= spare(this); }
           if (!(Math.abs(v) > 1e-13)) continue;
           // how much of it there can be before something runs out
           let most = Infinity; const lim = v > 0 ? 1 : -1;
@@ -214,16 +225,16 @@ const Chem = (() => {
           if (r.d.H * lim < 0 && (lim > 0 ? r.L : r.Q).some((q) => q[1] === 'H')) {   // (only what takes acid itself: lye or water never runs out of H⁺)
             const free = (this.c.H + (this.c.HSO4 || 0) + (this.c.HAc || 0) + (this.c.H2Ox || 0) + (this.c.HOx || 0) + (this.c.H3PO4 || 0) + (this.c.H3Cit || 0) + (this.c.HCrO4 || 0) + 2 * (this.c.Cr2O7 || 0) + (this.c.H2PO4 || 0)) * V; most = Math.min(most, free / -(r.d.H * lim)); }
           for (const k in r.g) if (r.g[k] * lim < 0) most = Math.min(most, (env.gas[k] || 0) / -(r.g[k] * lim));
-          if (!(most > 1e-15)) continue;
+          if (!(most > 1e-15)) continue; if (i === 0) this.ahead.push([r, v, most]); if (near < 0.6) most *= near;
           go.push([r, v, most]); h = Math.min(h, Math.max((0.12 * most) / Math.abs(v), dt / 24));
         }
         if (!go.length) break;
         this.warm(() => {
           let out = 0;
           for (const [r, v, most] of go) {
-            const x = Math.sign(v) * Math.min(Math.abs(v) * h, most * 0.98); if (Math.abs(x) > 1e-12) this.note(r.text, env.t);
+            const x = Math.sign(v) * Math.min(Math.abs(v) * h, most * 0.98); if (Math.abs(x) > 1e-12) this.note(x > 0 ? r.text : r.rev, env.t);
             for (const k in r.d) this.n[k] = (this.n[k] || 0) + x * r.d[k];
-            for (const k in r.sd) { const y = x * r.sd[k]; if (y > 0) this.solid(k, y, k === 'S_s' || k === 'CuI' || k === 'MnO2' ? 9000 : solids[k].metal ? 200 : 300, k === 'S_s' || k === 'CuI' || k === 'MnO2' ? 1 : 0); else if (this.s[k]) this.s[k].n = Math.max(0, this.s[k].n + y); }
+            for (const k in r.sd) { const y = x * r.sd[k]; if (y > 0) this.solid(k, y, solids[k].fine || k === 'MnO2' ? 9000 : solids[k].metal ? 200 : 300, solids[k].fine || k === 'MnO2' ? 1 : 0); else if (this.s[k]) this.s[k].n = Math.max(0, this.s[k].n + y); }
             for (const k in r.g) { const y = x * r.g[k]; if (y > 0) env.out[k] = (env.out[k] || 0) + y; else env.gas[k] = Math.max(0, (env.gas[k] || 0) + y); out += y * hot(k, this.T); }
             if (r.burn) env.burning = Math.max(env.burning || 0, r.light ? 1 : 0.2);
             if (r.flash) env.fizz = 1;
@@ -234,6 +245,11 @@ const Chem = (() => {
         left -= h;
       }
     }
+    /** Whether what heat drove apart goes together again: 0–1, from how much of the gas there is and how much the balance has at this temperature
+        (its entropy: 160 J/K to the mole of gas). */
+    takesBack(r, env) { const g = r.L.find((q) => q[2])[1], p = ((env.gas[g] || 0) / Math.max(env.head, 1e-6)) * 0.082 * (this.T + KELVIN), eq = Math.exp(160 / R - (r.back * 1000) / (R * (this.T + KELVIN))); return p > eq ? 1 - eq / p : 0; }
+    /** In the air over it, what comes of nitrogen monoxide: it turns brown. */
+    brown(dt, gas) { const n = gas.NO; if (!(n > 1e-9) || !(gas.O2 > 1e-9)) return; const x = Math.min(n, 1.8 * gas.O2) * (1 - Math.exp(-dt * 1.5)); gas.NO -= x; gas.O2 -= x / 2; gas.NO2 = (gas.NO2 || 0) + x; this.note('2 NO + O₂ → 2 NO₂', this.now); }
     /** Solids: dissolving, and coming out. */
     dissolve(dt, env, stir) {
       for (const key in solids) {
@@ -242,7 +258,7 @@ const Chem = (() => {
         if (!have && !can) continue;
         const o = this.over(q);
         if (o > 1e-4) {
-          if (q.slow && (!have || this.T < 60)) continue;
+          if (q.made || (q.slow && (!have || this.T < 60))) continue;
           if (!have && o < (q.sol ? 0.12 : 0.03)) continue;                   // (a little above it nothing begins by itself)
           const x = this.toEven(q, true) * (1 - Math.exp(-dt / (q.sol ? 25 / stir : 0.7)));
           if (x > 1e-11) { this.warm(() => { this.take(q, x); this.solid(key, x, q.sol ? 60 : 6000, q.sol ? 0.15 : 1); }); this.note(outText(q), env.t); }
@@ -311,7 +327,7 @@ const Chem = (() => {
       const c1 = this.cp, c2 = m.cp, h = this.heat + m.heat + c1 * (this.T - 25) + c2 * (m.T - 25); this.T = (this.T * c1 + m.T * c2) / (c1 + c2);
       for (const c in m.n) this.n[c] = (this.n[c] || 0) + m.n[c]; for (const s in m.s) this.solid(s, m.s[s].n, m.s[s].spec, m.s[s].susp);
       if (!Object.keys(this.u).length) this.u = { ...m.u };
-      this.solve(); this.T = clamp(25 + (h - this.heat) / this.cp, this.T - 300, this.T + 600);
+      this.solve(); const mixed = this.T; this.T = clamp(25 + (h - this.heat) / this.cp, this.T - 300, this.T + 600); this.self = Math.max(this.self, m.self * 0.5) + Math.max(0, this.T - mixed);
       // what of it was a reaction: anything there is now more or less of than was poured together
       const V = this.V, d = (k) => (this.c[k] || 0) * V - (before[k] || 0), big = (x, of) => Math.abs(x) > 1e-9 && Math.abs(x) > 0.02 * of;
       if (d('H') < 0 && d('OH') < 0 && big(d('OH'), Math.max(before.OH || 0, 1e-9)) && -d('H') > 1e-9) this.note(eqText([[1, 'H'], [1, 'OH']], [[1, 'W']]), t);
@@ -400,5 +416,8 @@ const Chem = (() => {
   /** The most of it there can be in water at 20 °C, mol/L. */
   const mostOf = (s) => { const q = SHELF[s]; if (q.most) return q.most; const d = solids[q.as]; if (!d?.sol) return 1; const g = table(d.sol, 20); return +((g / d.M) / ((100 + g * 0.55) / 1000)).toPrecision(2); };
 
-  return { Mix, all, comps, specs, solids, gases, reacts, missing, atoms, massOf, pretty, terms, eqText, label, stock, mostOf, psatW, bandSum, toRGB, LAMS, KELVIN, F, R, table, hex, lin };
+  /** The equations whose speed is only an estimate (js/react.js). */
+  const guessed = new Set(reacts.filter((r) => r.est).flatMap((r) => [r.text, r.rev]));
+
+  return { Mix, guessed, all, comps, specs, solids, gases, reacts, missing, atoms, massOf, pretty, terms, eqText, label, stock, mostOf, psatW, bandSum, toRGB, LAMS, KELVIN, F, R, table, hex, lin };
 })();

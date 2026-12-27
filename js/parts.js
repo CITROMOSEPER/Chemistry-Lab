@@ -198,6 +198,9 @@ function vessel(d) {
       if (Math.abs(tilt) > 0.002) { ctx.translate(0, -H * 0.7); ctx.rotate(tilt); ctx.translate(0, H * 0.7); }
       d.behind?.(g, c, prof, el);
       if (!d.heavy) { if (!g.print) { pathOf(ctx, prof); ctx.fillStyle = 'rgba(140,150,170,0.07)'; ctx.fill(); } } else { pathOf(ctx, prof); ctx.fillStyle = mix(g.bg, g.fg, 0.07); ctx.fill(); }
+      if (el?.gas && !g.print) for (const k in GAS_TINTS) if (el.gas[k] > 1e-7) {      // (a colored gas over it)
+        const [r, gr, b, half] = GAS_TINTS[k], n = el.gas[k] / el.world.head(el), lv = level(c, (el.mix.V + el.mix.Vs) * 1000); ctx.save(); pathOf(ctx, prof); ctx.clip(); ctx.fillStyle = `rgba(${r},${gr},${b},${(0.75 * n) / (n + half)})`; ctx.fillRect(-20, -H, 40, H - lv); ctx.restore();
+      }
       drawInside(g, c, el, tilt);
       // the glass
       ctx.beginPath(); ctx.moveTo(-prof[prof.length - 1][1] - (d.lip ?? 0.25), -H - 0.05); prof.slice().reverse().forEach(([h, r]) => ctx.lineTo(-r, -h)); prof.forEach(([h, r]) => ctx.lineTo(r, -h)); ctx.lineTo(prof[prof.length - 1][1] + (d.lip ?? 0.25), -H - 0.05); ctx.strokeStyle = g.fg; ctx.lineWidth = g.lw * (d.heavy ? 1.8 : 1.15); ctx.lineJoin = 'round'; ctx.stroke();

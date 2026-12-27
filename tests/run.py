@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding="utf-8")
 root = Path(__file__).resolve().parent.parent
-FILES = {"chem": ["data", "chem"], "bench": ["data", "chem", "parts", "world"], "examples": ["data", "chem", "parts", "world", "rows", "examples"]}
+FILES = {"chem": ["data", "react", "chem"], "bench": ["data", "react", "chem", "parts", "danger", "world"], "examples": ["data", "react", "chem", "parts", "danger", "world", "rows", "examples"]}
 PARTS = {"examples": 4}   # (the slow ones are done in so many parts, side by side)
 
 

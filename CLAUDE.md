@@ -30,11 +30,15 @@ in the same order). A new or changed text gets its translations in all thirteen 
 
 - `js/data.js` holds the numbers, `js/chem.js` the laws, `js/world.js` the bench. A new substance, complex or solid goes into `data.js`, on the shelf (`SHELF`) if it can be chosen, and gets
   a line in `docs/data.md` if its source is another one than those there. `python tests/run.py chem` checks that every equation is balanced.
-- What reacts is only what is listed. Never make up a reaction or a constant: leave it out.
+- `js/react.js` makes the redox reactions out of half reactions (`COUPLES`), and has what heat (`HEATED`) and burning do. A measured rate law goes into `REACT` in `data.js`, which always comes
+  first. Never make up a substance or a constant: leave it out. An estimated speed is marked `est`. After a change there, look through all that is generated (`Chem.reacts.filter((r) => r.est)`):
+  a pair that doesn't react in reality needs `only`, `not` or no readiness.
+- `js/danger.js`: whatever is dangerous for real must be called out before much of it happens. A new product that is poisonous goes into `HARMFUL`; a new danger needs its texts (`DANGERS`), in all languages.
+  Texts say what it is and what to do, never how to bring it about. Cancel stays the default. Harmless things must not warn: `tests/bench.js` has both kinds.
 - What is known to happen in reality but isn't modeled goes into `UNMODELED`, `ROUGH` or `UNHEATED` in `data.js`: the app then says so (`gaps` in `chem.js`). A new substance gets its
   lines there; a reaction that is added loses them.
 - Write `H` on the left of a reaction only if it takes acid: such a reaction stops when the free acid is used up (`kinetics`).
-- Not on the shelf, and no reaction for: explosives, chemical weapons, ways to make poisonous gases, drugs.
+- Not on the shelf, and no reaction for: explosives, chemical weapons, hydrogen cyanide, nitrogen trichloride, drugs.
 - A mix counts components (`COMP`); what they make at once (`SPEC`) is solved, never stored. Mass is kept because every formation is balanced; heat, because temperature follows from the heats of
   formation (`warm`). Change what is in a mix only inside `warm`, `pour`, `part` or before `solve`.
 - After a change to the chemistry, the bench or an example: `python tests/run.py`, and `python tests/rows.py` (the examples' measurements, `--check` only compares).

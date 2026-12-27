@@ -26,9 +26,12 @@ and nothing to install: plain scripts, so it opens straight from disk and can be
 - **Measurements**: a table written by hand, by itself while it runs, or by going through a whole range; with its curve, a straight line, CSV, and the
   steps to do it by hand.
 - **65 examples**, those with measurements already done, from a titration to smelting copper; and set-ups as stickers.
-- **What it can't do** it leaves out: only the substances and reactions listed in `js/data.js`, no others are guessed. Where a well-known reaction
-  is missing (copper in nitric acid, say), it tells you that it isn't modeled. See [docs/data.md](docs/data.md) for the sources
-  and the limits.
+- **Reactions that are worked out**, not looked up: redox from half reactions and their potentials, what heat does to solids, burning. Speeds without a measured value are
+  estimates, and marked as such.
+- **Dangers are called out**: when something begins that would be dangerous for real, a window stops the simulation and explains what happens, what it could lead to and what to do.
+  Cancelling goes back to the start; going on leaves a danger sign on the screen.
+- **What it can't do** it leaves out: only listed substances, and none are made up. Where a well-known reaction is missing, it tells you that it isn't modeled.
+  See [docs/data.md](docs/data.md) for the sources and the limits.
 - **Nova**, the AI that knows your scene (with your own key, Settings → AI): ask about the selected parts (Ask Nova in the
   selection bar) or the whole scene (menu → Nova, Ctrl B). It sees the scene and its live values, explains, reviews, and builds
   and changes things, as one undo step. You say what you want; the app itself works out where everything stands, dips or drips. What it wants to build is tried out
@@ -49,6 +52,8 @@ file, and the app as an installable website. `python tests/run.py` checks the ch
 | File | What it does |
 | --- | --- |
 | `js/data.js` | The substances, equilibria, solids, reactions, electrodes and what is on the shelf |
+| `js/react.js` | Half reactions, heating and burning, and the reactions that follow from them; more substances |
+| `js/danger.js` | What would be dangerous for real: how it is noticed, and what is said about it |
 | `js/chem.js` | What is in a vessel and what becomes of it: the solver, heat, solids, gases, boiling, color |
 | `js/world.js` | The bench: what stands on, in and under what, heat, gas in tubes, dripping and pouring, currents |
 | `js/parts.js` | Every part: its values, shape, drawing and what can be read off it |
