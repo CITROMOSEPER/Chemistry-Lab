@@ -92,7 +92,7 @@ for (const { eq, at, back, k } of HEATED) { const L = eq.split(' = ')[0], main =
 
 REACT.push(
   // chlorine and bleach: acid drives it out of bleach, lye turns it into bleach. (towards a balance, as fast as they are mixed)
-  { eq: 'Cl2 + W = Cl + ClO + 2 H', r: (c) => { const q = (c('Cl') * c('ClO') * c('H') ** 2) / 1.18e-11; return (3 * (c('Cl2') - q)) / (1 + q / Math.max(1e-9, Math.min(c('Cl'), c.t('ClO'), c('H')))); }, Ea: 30 },
+  { eq: 'Cl2 + W = Cl + ClO + 2 H', r: (c) => { const q = (c('Cl') * c('ClO') * c('H') ** 2) / 1.18e-11; return (3 * (c('Cl2') - q)) / (1 + q / Math.max(1e-9, Math.min(c('Cl'), c.t('ClO'), c('H') + c('HAc') + c('HSO4') + c('H3PO4') + c('H2PO4') + c('H3Cit')))); }, Ea: 30, both: 1 },
   { eq: 'ClO + NH3 = NH2Cl + OH', r: (c) => 50 * c.t('ClO') * c.t('NH4') * (c('H') < 1e-3 ? 1 : 0), Ea: 20 }, { eq: '2 NH2Cl + ClO = N2 + 3 Cl + W + 2 H', r: (c) => 0.05 * c('NH2Cl') * c.t('ClO'), Ea: 40 },
   { eq: '3 I2 + 6 OH = 5 I + IO3 + 3 W', r: (c) => 10 * c.t('I2') * Math.min(1, c('OH') * 20) * (c('OH') > 1e-4 ? 1 : 0), Ea: 30 }, { eq: 'IO3 + 5 I + 6 H = 3 I2 + 3 W', r: (c) => 1e4 * c('IO3') * c.t('I') * Math.min(1, c('H') * 50) * (c('H') > 1e-5 ? 1 : 0), Ea: 30 },
   // the oxides of nitrogen in water

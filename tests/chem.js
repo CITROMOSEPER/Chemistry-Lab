@@ -56,6 +56,7 @@ async function runTests() {
     { const m = make(50, [['k2cr2o7', 0.02], ['ki', 0.3], ['h2so4', 0.5]]); run(m, 100); say('dichromate makes iodine, 1 to 3, mol', m.n.I2, 3e-3, 0.03); }
     { const m = make(50, [['agno3', 0.05], ['nh3', 0.5], ['naoh', 0.02], ['glu', 0.1]], 50); run(m, 600); say('silver out of ammonia and glucose, mol', m.s.Ag_s?.n || 0, 2.5e-3, 0.05); }
     { const m = make(50, [['bleach', 0.2]]); run(m, 300); say('bleach by itself keeps, mol', m.n.ClO, 0.01, 0.01); }
+    { const m = make(50, [['bleach', 0.35], ['hcl', 0.5]]), e = { gas: {}, out: {} }; run(m, 60, e); say('acid drives chlorine out of bleach, M in it', m.c.Cl2, 0.03, 9); }
     { const m = make(50, []); m.add('Cl2', 1e-3); m.add('Na', 0.01); m.add('OH', 0.01); m.solve(); run(m, 30, { gas: {} }); say('chlorine in lye turns into bleach, mol', m.n.ClO, 1e-3, 0.05); }
     { const m = make(0, [['caco3', 2, 'g']], 600); const e = { stir: 0, P: 1, gas: { CO2: 4e-3 }, head: 0.1, area: 10, out: {}, t: 0 }; for (let i = 0; i < 600; i++) { m.T = 600; m.step(0.1, e); } say('limestone stays limestone at 600 °C, mol', m.s.CaCO3.n, 0.02, 0.02); }
     { const m = make(0, [['cocl2', 2, 'g']], 180); for (let i = 0; i < 900; i++) { m.T = 180; m.step(0.1, env()); } say('cobalt chloride loses its water, mol', m.s.CoCl2a.n, 2 / 237.93, 0.02); }

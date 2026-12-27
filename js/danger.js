@@ -2,7 +2,7 @@
 // What would be dangerous with real chemicals: found in a vessel before much of it has happened (dangersIn), and what is said about it (DANGERS).
 // The window that shows it is in js/app.js (askDanger). None of it says how to bring a danger about, only what it is and what to do.
 //
-// sign: the picture on its sign (SIGNS); what: what happens here; risk: what it could lead to; act: what to do if it happens for real.
+// acid: said instead of what, where an acid has got into bleach. sign: the picture on its sign (SIGNS); what: what happens here; risk: what it could lead to; act: what to do if it happens for real.
 
 const ACT = {
   gas: 'Don’t breathe it in. Leave the room at once, take everyone with you and get into fresh air. Call emergency services or a poison center if anyone coughs, is short of breath or has burning eyes, even if it gets better: lung damage can show hours later.',
@@ -11,7 +11,7 @@ const ACT = {
   hot: 'Step back. Don’t lean over it, close it or try to move it. Rinse splashes on skin or in the eyes with plenty of running water for at least 15 minutes and get medical help.',
 };
 const DANGERS = {
-  cl2: { sign: 'poison', name: 'Poisonous chlorine gas', what: 'This mixture gives off chlorine: a yellow-green gas with a sharp smell, heavier than air, so it gathers low down and stays in the room.', risk: 'Chlorine turns into acid in the eyes, nose and lungs. A little burns and makes you cough. More fills the lungs with fluid, sometimes only hours later, and a few breaths of a high concentration can kill. In a small closed room, the amount in a cup is enough.', act: ACT.gas },
+  cl2: { sign: 'poison', name: 'Poisonous chlorine gas', what: 'This mixture gives off chlorine: a yellow-green gas with a sharp smell, heavier than air, so it gathers low down and stays in the room.', acid: 'Acid has got into bleach here, and that sets chlorine free: a yellow-green gas with a sharp smell, heavier than air. A little acid makes hardly any of it, more acid makes a lot.', risk: 'Chlorine turns into acid in the eyes, nose and lungs. A little burns and makes you cough. More fills the lungs with fluid, sometimes only hours later, and a few breaths of a high concentration can kill. In a small closed room, the amount in a cup is enough.', act: ACT.gas },
   nox: { sign: 'poison', name: 'Poisonous nitrogen oxides', what: 'Brown fumes form here: nitrogen dioxide. Often a colorless gas, nitrogen monoxide, comes first and turns brown in air.', risk: 'The fumes may irritate only a little at first, which makes them treacherous: the lungs can fill with fluid 5 to 72 hours later, when you already feel fine. That can kill. The acid that makes them also burns skin and eyes.', act: ACT.gas },
   so2: { sign: 'poison', name: 'Poisonous sulfur dioxide', what: 'Sulfur dioxide comes off here: a colorless gas with the choking smell of a struck match, heavier than air.', risk: 'It burns the eyes, nose and throat and narrows the airways. For someone with asthma, very little can bring on a severe attack. A lot of it damages the lungs and can suffocate.', act: ACT.gas },
   br2: { sign: 'poison', name: 'Poisonous bromine', what: 'Bromine forms here: a red-brown liquid that gives off heavy, choking vapor of the same color.', risk: 'The vapor burns the eyes and lungs, and a high concentration can kill. Bromine on the skin makes deep burns that hurt late and heal slowly.', act: ACT.gas },
@@ -54,7 +54,8 @@ function dangersIn(v, flames = []) {
   // (sulfur dioxide and ammonia also stay in the water: what is made of them isn't all given off)
   for (const k in HARMFUL) { const [key, least] = HARMFUL[k]; if (made[k] > least) say(key); if (k === 'NH3' ? m.ahead.some(([r]) => r.dry && r.g.NH3) && soon[k]?.[0] > 2e-3 : soon[k]?.[0] > least) say(key, soon[k][1]); }
   if (m.wet && c('SO2') > 0.02 && c('SO2') * V > 1e-3) say('so2');
-  if (m.wet && m.pH < 6.5 && c('HClO') > 5e-3 && c('Cl') > 1e-3) say('cl2');          // (also where only a little of it is driven out: nobody should mix these)
+  // (bleach with an acid: also where hardly any chlorine is driven out yet, for nobody should mix these; what baking soda does to bleach is harmless)
+  const acid = m.wet && c('HClO') > 5e-3 && c('Cl') > 1e-3 && (m.pH < 6.5 || !((m.n.CO3 || 0) > 0.01 * V)); if (acid) say('cl2');
   if (m.wet && c('NO3') > 2 && c('Cl') > 2 && c('H') > 3) say('cl2');
   if (m.wet && c('H') > 1e-3 && (m.n.SCN || 0) / V > 5e-3 && ['MnO4', 'CrO4', 'S2O8', 'Cl2', 'ClO', 'Br2', 'H2O2'].some((k) => (m.n[k] || 0) / V > (k === 'H2O2' ? 0.05 : 1e-3))) say('hcn');
   const h2 = Math.max(soon.H2?.[0] || 0, made.H2 || 0); if (h2 > (near ? 0.01 : 0.04)) say('h2', soon.H2?.[1]);
@@ -63,5 +64,5 @@ function dangersIn(v, flames = []) {
   if (near && !v.tube && !v.c.props.cork && (m.n.EtOH || 0) > 0.02 && m.steam()[2] > 0.035) say('vapor');
   if (v.c.props.cork && !v.popped && !v.tube && v.P > 1.5) say('pressure');
   if (!m.wet && m.T > 110 && OXIDIZERS.some((k) => g(k) > 0.1) && FUELS.some((k) => g(k) > 0.05)) say('oxidizer');
-  return [...out].map(([key, eq]) => ({ key, eq, id: v.c.id }));
+  return [...out].map(([key, eq]) => ({ key, eq, id: v.c.id, acid: key === 'cl2' && acid }));
 }

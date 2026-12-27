@@ -1857,7 +1857,7 @@ class App {
   /** The window: again: only to read once more what was accepted. */
   showDanger(D, again) {
     const name = (id) => this.scene.components.find((c) => c.id === id)?.name || '';
-    $('#danger-list').innerHTML = D.map(({ key, eq, id }) => { const d = DANGERS[key], at = [name(id), eq].filter(Boolean).join(' · '); return `<section><h2>${dangerSign(d.sign)}<span>${escapeHtml(d.name)}</span></h2>${at ? `<p class="danger-at" data-l10n="off">${escapeHtml(at)}</p>` : ''}<h3>What happens here</h3><p>${escapeHtml(d.what)}</p><h3>What it could lead to</h3><p>${escapeHtml(d.risk)}</p><h3>If this happens in real life</h3><p>${escapeHtml(d.act)}</p></section>`; }).join('');
+    $('#danger-list').innerHTML = D.map(({ key, eq, id, acid }) => { const d = DANGERS[key], at = [name(id), eq].filter(Boolean).join(' · '); return `<section><h2>${dangerSign(d.sign)}<span>${escapeHtml(d.name)}</span></h2>${at ? `<p class="danger-at" data-l10n="off">${escapeHtml(at)}</p>` : ''}<h3>What happens here</h3><p>${escapeHtml(acid ? d.acid : d.what)}</p><h3>What it could lead to</h3><p>${escapeHtml(d.risk)}</p><h3>If this happens in real life</h3><p>${escapeHtml(d.act)}</p></section>`; }).join('');
     $('#danger-again').hidden = !again; $('#danger-first').hidden = again; $('#danger-note').hidden = again;
     this.openSheet('#danger', again ? '#danger-close' : '#danger-cancel'); $('#danger-list').scrollTop = 0;
   }

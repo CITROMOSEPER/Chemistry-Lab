@@ -203,7 +203,7 @@ const Chem = (() => {
         if (r.dry) { if (!this.s[r.dry] || (r.with && !this.s[r.with]) || (wet && !r.wet) || this.T < r.at - 420 || (r.at > 60 && this.T < 45)) continue; }
         else if (r.burn) { if (!this.s[r.burn] || (wet && !(this.s[r.burn].lit)) || (this.T < r.from && !this.s[r.burn].lit)) continue; }
         else if (!wet) continue;
-        else { if ((r.on && !this.s[r.on]) || (r.near && !this.s[r.near])) continue; let ok = true; for (const [, k] of r.L) if (!solids[k] && k !== 'W' && k !== 'H' && !(this.c[k] > 1e-12)) ok = false; if (!ok) continue; }
+        else { if ((r.on && !this.s[r.on]) || (r.near && !this.s[r.near])) continue; const all = (Q) => Q.every(([, k]) => solids[k] || k === 'W' || k === 'H' || this.c[k] > 1e-12); if (!all(r.L) && !(r.both && all(r.Q))) continue; }   // (both: it may also begin from its other side)
         list.push(r);
       }
       this.ahead = []; if (!list.length) return;
