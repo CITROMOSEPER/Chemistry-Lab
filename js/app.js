@@ -1868,7 +1868,7 @@ class App {
     box.hidden = !S.size; for (const b of [...box.children]) if (!S.has(b.dataset.sign)) b.remove();
     for (const [k, keys] of S) {
       let b = box.querySelector(`[data-sign="${k}"]`); if (!b) { b = document.createElement('button'); b.dataset.sign = k; b.innerHTML = dangerSign(k); box.append(b); b.onclick = () => this.showDanger([...this.risks.values()].sort((p, q) => (DANGERS[q.key].sign === k) - (DANGERS[p.key].sign === k)), true); }
-      const names = keys.map((q) => t(DANGERS[q].name)); b.title = [t('Dangerous: read again why'), ...names].join('\n'); b.setAttribute('aria-label', [t('Dangerous: read again why'), ...names].join('. '));
+      const names = keys.map((q) => t(DANGERS[q].name)); b.title = `${t('Dangerous: read again why')} — ${names.join(' · ')}`; b.setAttribute('aria-label', [t('Dangerous: read again why'), ...names].join('. '));
     }
   }
   /** Rows of values that keep up with the motion: a name, the value, and a button for the graph. */
