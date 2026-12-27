@@ -1845,8 +1845,9 @@ class App {
     const add = (L) => { for (const d of L) this.risks.set(d.key, d); this.risksOf = this.contents(); this.showDangerSign(); }, fresh = D.filter((d) => !this.accepted.has(d.key)), known = D.filter((d) => this.accepted.has(d.key));
     if (known.length) add(known); if (!fresh.length) return false;
     this.setRunning(false); if (this.editor.drag) this.editor.abandon();
+    const scene = this.scene;                                                          // (not w: putting down what was in the hand sets the bench up anew)
     this.dangerDone = (go) => {
-      this.dangerDone = null; if (this.net?.world !== w) return; if (!go) { this.resetSim(); return; }
+      this.dangerDone = null; if (this.scene !== scene) return; if (!go) { this.resetSim(); return; }
       for (const d of fresh) this.accepted.add(d.key); add(fresh); this.setRunning(true);
     };
     this.showDanger(fresh, false); return true;

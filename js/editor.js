@@ -512,7 +512,7 @@ class Editor {
     clearTimeout(this.holdT);
     const d = this.drag;
     if (!d) return;
-    if (d.hand) this.handStop(d);
+    if (d.hand) this.handDrop(d);
     if (d.moved && ['move', 'joint', 'grip', 'resize', 'turn'].includes(d.kind)) this.app.commit();
     if (d.kind === 'place' && this.placing?.from) this.placing.from = null;
     if (d.holding) Live.release();
@@ -764,8 +764,7 @@ class Editor {
         if (d.moved) { this.app.commit(); this.app.refreshInspector(true); }
         return;
       case 'move':
-        if (d.hand) { const over = d.pour && (d.pour.pip || this.overVessel(d)); this.handStop(d); if (over) d.poured = true; }
-        if (d.poured) { this.applyMove(d, 0, 0); this.app.live(); this.app.commit(); this.app.refreshInspector(true); return; }         // (poured from: back where it stood)
+        if (d.hand && this.handDrop(d)) { this.app.commit(); this.app.refreshInspector(true); return; }
         if (d.moved) { this.app.commit(); this.app.refreshInspector(true); return; }
         if (d.wasSel && !d.shift && this.app.selectedUnits() > 1) { this.sel = this.app.withGroups(new Set([d.target.id])); this.app.selectionChanged(); }
         if (tapped) {
@@ -1105,6 +1104,10 @@ class Editor {
   }
   /** Put down, or left: no more pouring; it is where it was going. */
   handStop(d) { if (d.pour?.on) this.app.pourHand(null); d.pour = null; if (d.goal && !d.poured) this.handShow(d, ...d.goal); d.easing = false; this.dirty = true; }
+  /** Let go of, or taken out of the hand (a danger, Esc): poured from, or held over a vessel, it goes back where it stood (true). */
+  handDrop(d) { const over = d.pour && (d.pour.pip || this.overVessel(d)); this.handStop(d); if (!over && !d.poured) return false; this.applyMove(d, 0, 0); this.app.live(); return true; }
+  /** While it is paused nothing pours: what is still tilted straightens up (the bench does it while it runs). */
+  straighten(dt) { const w = this.app.world; if (this.app.running || !w) return; for (const v of w.vessels()) if (v.tilt) { v.tilt *= Math.exp(-dt / 0.08); if (Math.abs(v.tilt) < 0.004) v.tilt = 0; this.dirty = true; } }
   /** Is the mouse on the vessel it would pour into (not just above it)? It isn't put down there. */
   overVessel(d) { const v = this.app.world?.els.get(d.pour.to); return !!v && d.mouse[1] > mouthOf(v.c)[1] - 1; }
   /** The wait before it pours: a ring that fills up around the mouse (above a finger), and the rim it will pour into. */
@@ -1121,7 +1124,7 @@ class Editor {
   }
   frame(dt) {
     let anim = false;
-    this.handFrame(dt);
+    this.handFrame(dt); this.straighten(dt);
     this.holdSheetCentre();
     if (this.viewAnim) {
       const a = this.viewAnim;
